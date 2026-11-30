@@ -49,7 +49,7 @@ model Product {
   price          Float
   comparePrice   Float?
   images         String[]
-  categoryId     String
+  categoryId     String?
   stock          Int            @default(0)
   sku            String?        @unique
   tags           String[]
@@ -63,7 +63,7 @@ model Product {
   wholesalePrice Float          @default(0)
   cartItems      CartItem[]
   orderItems     OrderItem[]
-  category       Category       @relation(fields: [categoryId], references: [id])
+  category       Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   reviews        Review[]
   wishlistItems  WishlistItem[]
 }

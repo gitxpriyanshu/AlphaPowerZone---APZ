@@ -101,7 +101,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       {/* Content */}
       <div className="p-4 flex flex-col flex-grow">
         <p className="text-[10px] font-mono uppercase tracking-widest text-brand-text-muted mb-1">
-          {product.category.name}
+          {product.category?.name || 'Uncategorized'}
         </p>
         <h3 className="text-lg font-semibold font-display tracking-tight text-brand-text-primary line-clamp-1 mb-1">
           {product.name}

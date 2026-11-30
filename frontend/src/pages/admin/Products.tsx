@@ -104,7 +104,7 @@ const Products: React.FC = () => {
                     </div>
                   </td>
                   <td className="px-8 py-6">
-                    <Badge variant="outline" className="text-[10px]">{product.category.name}</Badge>
+                    <Badge variant="outline" className="text-[10px]">{product.category?.name || 'Uncategorized'}</Badge>
                   </td>
                   <td className="px-8 py-6 text-sm font-black font-mono">₹{product.price}</td>
                   <td className="px-8 py-6">

@@ -86,6 +86,7 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
   const { name, description, mrp, discount, stock, categoryId, images, sku, wholesalePrice } = req.body;
   
   const sellingPrice = parseFloat(mrp) - (parseFloat(mrp) * (parseInt(discount) / 100));
+  const sanitizedCategoryId = categoryId && categoryId !== '' ? categoryId : null;
 
   const product = await prisma.product.update({
     where: { id: id as string },
@@ -96,11 +97,14 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
       comparePrice: parseFloat(mrp),
       discount: parseInt(discount),
       stock: parseInt(stock),
-      categoryId,
+      category: sanitizedCategoryId
+        ? { connect: { id: sanitizedCategoryId } }
+        : { disconnect: true },
       images,
       sku,
       wholesalePrice: parseFloat(wholesalePrice || '0'),
-    }
+    },
+    include: { category: true }
   });
 
   return res.status(200).json(
@@ -126,3 +130,81 @@ export const createCategory = asyncHandler(async (req: Request, res: Response) =
     new ApiResponse(201, category, 'Category created successfully')
   );
 });
+
+export const updateCategory = asyncHandler(async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  const { name, description, image } = req.body;
+
+  const existing = await prisma.category.findUnique({ where: { id } });
+  if (!existing) {
+    throw new ApiError(404, 'Category not found');
+  }
+
+  const slug = (existing.slug === 'uncategorized')
+    ? 'uncategorized'
+    : (name ? name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '') : existing.slug);
+
+  const finalName = (existing.slug === 'uncategorized') ? 'Uncategorized' : name;
+
+  const category = await prisma.category.update({
+    where: { id },
+    data: {
+      ...(finalName && { name: finalName, slug }),
+      ...(description !== undefined && { description }),
+      ...(image !== undefined && { image }),
+    }
+  });
+
+  return res.status(200).json(
+    new ApiResponse(200, category, 'Category updated successfully')
+  );
+});
+
+export const deleteCategory = asyncHandler(async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+
+  const existing = await prisma.category.findUnique({
+    where: { id }
+  });
+
+  if (!existing) {
+    throw new ApiError(404, 'Category not found');
+  }
+
+  // Update products to set categoryId to null (no category)
+  await prisma.product.updateMany({
+    where: { categoryId: existing.id },
+    data: { categoryId: null }
+  });
+
+  await prisma.category.delete({ where: { id } });
+
+  return res.status(200).json(
+    new ApiResponse(200, {}, 'Category deleted successfully')
+  );
+});
+
+export const reassignProducts = asyncHandler(async (req: Request, res: Response) => {
+  const { reassignments } = req.body;
+
+  if (!Array.isArray(reassignments)) {
+    throw new ApiError(400, 'Invalid reassignments payload');
+  }
+
+  for (const { productId, categoryId } of reassignments) {
+    const sanitizedCategoryId = categoryId && categoryId !== '' ? categoryId : null;
+    await prisma.product.update({
+      where: { id: productId },
+      data: {
+        category: sanitizedCategoryId
+          ? { connect: { id: sanitizedCategoryId } }
+          : { disconnect: true }
+      }
+    });
+  }
+
+  return res.status(200).json(
+    new ApiResponse(200, {}, 'Products reassigned successfully')
+  );
+});
+

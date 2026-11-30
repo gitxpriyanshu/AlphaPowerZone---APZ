@@ -39,7 +39,8 @@ const ProductDetail: React.FC = () => {
   const { data: relatedProducts } = useQuery({
     queryKey: ['related-products', product?.categoryId],
     queryFn: async () => {
-      const { data } = await axiosInstance.get(`/products?category=${product.category.slug}&limit=4`);
+      const url = product.category ? `/products?category=${product.category.slug}&limit=4` : `/products?limit=4`;
+      const { data } = await axiosInstance.get(url);
       return data.data.products.filter((p: any) => p.id !== product.id);
     },
     enabled: !!product,
@@ -84,8 +85,17 @@ const ProductDetail: React.FC = () => {
       <nav className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-brand-text-muted mb-8">
         <Link to="/" className="hover:text-brand-accent transition-colors">Home</Link>
         <ChevronRight size={10} />
-        <Link to={`/shop/${product.category.slug}`} className="hover:text-brand-accent transition-colors">{product.category.name}</Link>
-        <ChevronRight size={10} />
+        {product.category ? (
+          <>
+            <Link to={`/shop/${product.category.slug}`} className="hover:text-brand-accent transition-colors">{product.category.name}</Link>
+            <ChevronRight size={10} />
+          </>
+        ) : (
+          <>
+            <span className="text-brand-text-muted">Uncategorized</span>
+            <ChevronRight size={10} />
+          </>
+        )}
         <span className="text-brand-text-primary font-bold">{product.name}</span>
       </nav>
 
@@ -131,7 +141,7 @@ const ProductDetail: React.FC = () => {
         {/* Right: Product Info */}
         <div className="lg:col-span-5 space-y-8">
           <div>
-            <Badge variant="primary" className="mb-4">{product.category.name}</Badge>
+            <Badge variant="primary" className="mb-4">{product.category?.name || 'Uncategorized'}</Badge>
             <h1 className="text-4xl md:text-5xl font-black font-display italic uppercase tracking-tighter mb-4">
               {product.name}
             </h1>
@@ -362,7 +372,9 @@ const ProductDetail: React.FC = () => {
         <section className="mt-24">
           <div className="flex items-end justify-between mb-12">
             <h2 className="text-3xl font-black font-display italic uppercase tracking-tighter">You Might Also Like</h2>
-            <Link to={`/shop/${product.category.slug}`} className="text-xs font-black uppercase tracking-widest text-brand-accent hover:underline">View More</Link>
+            {product.category && (
+              <Link to={`/shop/${product.category.slug}`} className="text-xs font-black uppercase tracking-widest text-brand-accent hover:underline">View More</Link>
+            )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {relatedProducts.map((p: any) => (
