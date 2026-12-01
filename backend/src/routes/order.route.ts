@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as orderController from '../controllers/order.controller.js';
 import { verifyJWT } from '../middlewares/auth.middleware.js';
-import { verifyOwnerJWT } from '../middlewares/ownerAuth.middleware.js';
+import { verifyOwnerJWT, optionalOwner } from '../middlewares/ownerAuth.middleware.js';
 import { userRateLimiter, publicRateLimiter } from '../middlewares/rateLimit.middleware.js';
 
 const router = Router();
@@ -11,6 +11,14 @@ router.get('/my-orders', verifyJWT, userRateLimiter, orderController.getMyOrders
 router.post('/track-guest', publicRateLimiter, orderController.trackGuestOrder);
 router.get('/:id/tracking', verifyJWT, userRateLimiter, orderController.getOrderDetails);
 router.post('/:id/cancel', verifyJWT, userRateLimiter, orderController.cancelOrder);
+// Invoice PDF: the owner (owner token) or the customer who placed the order.
+router.get(
+  '/:id/invoice',
+  optionalOwner,
+  (req, res, next) => (req.owner ? next() : verifyJWT(req, res, next)),
+  userRateLimiter,
+  orderController.downloadInvoice
+);
 
 // Owner routes
 router.patch('/:id/status', verifyOwnerJWT, orderController.updateOrderStatus);

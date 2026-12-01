@@ -11,6 +11,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { formatDeliveryEstimate } from '@utils/format';
 import { linePrice, variantLabel } from '@utils/variants';
 import { BUSINESS } from '@constants/business';
+import { openInvoice } from '@utils/invoice';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import axiosInstance from '@config/axiosInstance';
 import { cn } from '@utils/cn';
@@ -412,6 +413,9 @@ const Checkout: React.FC = () => {
                   <div className="flex flex-col sm:flex-row gap-4 justify-center pt-8">
                     <Button variant="secondary" onClick={() => navigate(`/orders/${orderConfirmedData.id}/tracking`)}>
                       Track Order
+                    </Button>
+                    <Button variant="outline" onClick={() => openInvoice(orderConfirmedData.id)}>
+                      Download Invoice
                     </Button>
                     <Button variant="outline" onClick={() => navigate('/shop')}>
                       Continue Shopping

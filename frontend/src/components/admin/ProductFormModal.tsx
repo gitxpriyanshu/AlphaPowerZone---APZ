@@ -45,7 +45,7 @@ const LABEL_FIELDS = ['Net Quantity', 'Manufacturer', 'Marketed By', 'Country of
 
 const input = 'w-full bg-brand-background border border-brand-border rounded-brand-xl px-3 py-2.5 text-xs font-bold focus:border-brand-accent outline-none transition-all';
 const label = 'text-[10px] font-black uppercase tracking-widest text-brand-text-muted';
-const MAX_UPLOAD_BYTES = 1.5 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, onClose, onSaved }) => {
   const isEditing = !!product;
@@ -60,6 +60,9 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
   const [specs, setSpecs] = useState<{ key: string; value: string }[]>([]);
   const [isActive, setIsActive] = useState(true);
   const [isFeatured, setIsFeatured] = useState(false);
+  const [hsnCode, setHsnCode] = useState('');
+  const [gstRate, setGstRate] = useState('');
+  const [uploading, setUploading] = useState(false);
   const [options, setOptions] = useState<OptionField[]>([]);
   const [rows, setRows] = useState<Row[]>([emptyRow()]);
   // Bulk generator inputs, e.g. size: "6, 7, 8"
@@ -79,6 +82,8 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
     setSpecs(Object.entries(product?.specs || {}).map(([key, value]) => ({ key, value: String(value) })));
     setIsActive(product?.isActive ?? true);
     setIsFeatured(product?.isFeatured ?? false);
+    setHsnCode(product?.hsnCode || '');
+    setGstRate(product?.gstRate === null || product?.gstRate === undefined ? '' : String(product.gstRate));
     setOptions(OPTION_FIELDS.filter((f) => variants.some((v) => v[f])));
     setRows(
       variants.length
@@ -150,14 +155,29 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
     setImageUrl('');
   };
 
-  const uploadImage = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  /** Upload to Cloudinary through the API; the product stores only the CDN link. */
+  const uploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).slice(0, 10 - images.length);
     e.target.value = '';
-    if (!file) return;
-    if (file.size > MAX_UPLOAD_BYTES) return toast.error('Image is larger than 1.5 MB. Compress it or use an image link.');
-    const reader = new FileReader();
-    reader.onloadend = () => setImages((imgs) => [...imgs, reader.result as string].slice(0, 10));
-    reader.readAsDataURL(file);
+    if (!files.length) return;
+    setUploading(true);
+    try {
+      for (const file of files) {
+        if (file.size > MAX_UPLOAD_BYTES) {
+          toast.error(`${file.name} is larger than 5 MB`);
+          continue;
+        }
+        const form = new FormData();
+        form.append('image', file);
+        form.append('folder', 'products');
+        const { data } = await axiosInstance.post('/uploads/image', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+        setImages((imgs) => [...imgs, data.data.url].slice(0, 10));
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Upload failed. You can paste an image link instead.');
+    } finally {
+      setUploading(false);
+    }
   };
 
   const addLabelFields = () => {
@@ -189,6 +209,8 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
       specs: Object.fromEntries(specs.filter((s) => s.key.trim() && s.value.trim()).map((s) => [s.key.trim(), s.value.trim()])),
       isActive,
       isFeatured,
+      hsnCode: hsnCode.trim() || null,
+      gstRate: gstRate === '' ? null : Number(gstRate),
       variants,
     };
     setSaving(true);
@@ -261,6 +283,18 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
                   <label className="flex items-center gap-2 text-xs font-bold"><input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} /> Visible in shop</label>
                   <label className="flex items-center gap-2 text-xs font-bold"><input type="checkbox" checked={isFeatured} onChange={(e) => setIsFeatured(e.target.checked)} /> Featured</label>
                 </div>
+                <div className="space-y-1">
+                  <label className={label}>HSN code (for GST invoice)</label>
+                  <input className={input} inputMode="numeric" maxLength={8} value={hsnCode} onChange={(e) => setHsnCode(e.target.value.replace(/\D/g, ''))} placeholder={isSupplement ? 'e.g. 2106' : 'e.g. 6404 shoes, 6109 T-shirts'} />
+                </div>
+                <div className="space-y-1">
+                  <label className={label}>GST rate %</label>
+                  <select className={input} value={gstRate} onChange={(e) => setGstRate(e.target.value)}>
+                    <option value="">Not set</option>
+                    {[...new Set([0, 5, 18, 40, ...(gstRate !== '' ? [Number(gstRate)] : [])])].sort((x, y) => x - y).map((r) => <option key={r} value={r}>{r}%</option>)}
+                  </select>
+                  <p className="text-[9px] text-brand-text-muted">Confirm the HSN code and rate with your CA. Prices you enter include GST.</p>
+                </div>
                 <div className="space-y-1 md:col-span-2">
                   <label className={label}>Description</label>
                   <textarea rows={3} className={`${input} resize-y`} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What it is, key benefits, how to use" />
@@ -284,9 +318,9 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input className={input} value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addImage(); } }} placeholder="Paste image link (https://...)" />
                   <button type="button" onClick={addImage} className="px-4 py-2.5 border border-brand-border rounded-brand-xl text-[10px] font-black uppercase whitespace-nowrap">Add link</button>
-                  <label className="px-4 py-2.5 border border-brand-border rounded-brand-xl text-[10px] font-black uppercase whitespace-nowrap cursor-pointer flex items-center gap-2 justify-center">
-                    <FiUpload /> Upload
-                    <input type="file" accept="image/*" className="hidden" onChange={uploadImage} />
+                  <label className={`px-4 py-2.5 border border-brand-border rounded-brand-xl text-[10px] font-black uppercase whitespace-nowrap flex items-center gap-2 justify-center ${uploading ? 'opacity-60 cursor-wait' : 'cursor-pointer'}`}>
+                    <FiUpload /> {uploading ? 'Uploading…' : 'Upload photos'}
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple disabled={uploading} className="hidden" onChange={uploadImage} />
                   </label>
                 </div>
               </section>

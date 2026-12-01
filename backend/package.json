@@ -9,7 +9,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "tsx watch server.ts",
     "seed": "prisma db seed",
-    "owner:set-password": "tsx scripts/set-owner-password.ts"
+    "owner:set-password": "tsx scripts/set-owner-password.ts",
+    "images:migrate": "tsx scripts/migrate-images-to-cloudinary.ts"
   },
   "prisma": {
     "seed": "ts-node src/config/env.ts && ts-node prisma/seed.ts"
@@ -19,6 +20,7 @@
   "license": "ISC",
   "description": "",
   "devDependencies": {
+    "@types/pdfkit": "^0.13.9",
     "ts-node-dev": "^2.0.0",
     "tsx": "^4.21.0"
   },
@@ -53,6 +55,7 @@
     "multer-storage-cloudinary": "^4.0.0",
     "nodemailer": "^8.0.6",
     "nodemon": "^3.1.11",
+    "pdfkit": "^0.15.2",
     "prisma": "^5.22.0",
     "razorpay": "^2.9.6",
     "typescript": "^6.0.3",

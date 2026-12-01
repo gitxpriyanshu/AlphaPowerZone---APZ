@@ -6,6 +6,8 @@ import prisma from '../config/database.js';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { syncProductSummary, variantLabelOf } from './variant.service.js';
+import { assignInvoiceNumber } from './invoice.service.js';
+import { notifyOrder } from './notification.service.js';
 
 /** Shipping rules (TODO: make these editable from the owner dashboard). */
 export const FREE_SHIPPING_THRESHOLD = 999;
@@ -46,6 +48,8 @@ export type PricedItem = {
   variantId: string;
   variantLabel: string | null;
   sku: string | null;
+  hsnCode: string | null;
+  gstRate: number | null;
   qty: number;
   price: number;
   wholesalePrice: number;
@@ -100,6 +104,8 @@ export const priceCart = async (userId: string, addressId: string, cartItems: Ca
       variantId: variant.id,
       variantLabel: label,
       sku: variant.sku,
+      hsnCode: product.hsnCode,
+      gstRate: product.gstRate,
       qty,
       price: variant.price,
       wholesalePrice: variant.wholesalePrice,
@@ -155,7 +161,7 @@ const defaultVariantId = async (tx: Prisma.TransactionClient, productId: string)
  * Stock is decremented here for online orders (COD orders reserved stock at creation).
  */
 export const finalizePaidOrder = async (orderId: string, razorpayPaymentId: string) => {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
     if (!order) throw new ApiError(404, 'Order not found');
 
@@ -184,8 +190,13 @@ export const finalizePaidOrder = async (orderId: string, razorpayPaymentId: stri
       where: { userId: order.userId, productId: { in: order.items.map((i) => i.productId) } },
     });
 
+    await assignInvoiceNumber(tx, orderId);
+
     return { order, alreadyPaid: false };
   });
+
+  if (!result.alreadyPaid) notifyOrder(orderId, 'ORDER_CONFIRMED');
+  return result;
 };
 
 export const paymentService = {

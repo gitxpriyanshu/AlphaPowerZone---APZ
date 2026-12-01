@@ -4,6 +4,8 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
 import { OrderStatus } from '@prisma/client';
+import prisma from '../config/database.js';
+import { renderInvoicePdf } from '../services/invoice.service.js';
 
 export const getMyOrders = asyncHandler(async (req: Request, res: Response) => {
   const result = await orderService.getUserOrders(req.user!.id!);
@@ -35,4 +37,18 @@ export const cancelOrder = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
   const result = await orderService.cancelOrder(req.user!.id!, id as string);
   return res.status(200).json(new ApiResponse(200, result, 'Order cancelled successfully'));
+});
+
+/** GET /orders/:id/invoice — PDF for the customer who placed the order, or for the owner. */
+export const downloadInvoice = asyncHandler(async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  if (!req.owner) {
+    const order = await prisma.order.findUnique({ where: { id }, select: { userId: true } });
+    if (!order || order.userId !== req.user?.id) throw new ApiError(404, 'Order not found');
+  }
+  const { buffer, invoiceNumber } = await renderInvoicePdf(id);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="Invoice-${invoiceNumber.replace(/[^\w-]+/g, '-')}.pdf"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  return res.send(buffer);
 });
