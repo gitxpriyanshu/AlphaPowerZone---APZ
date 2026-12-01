@@ -8,6 +8,7 @@ import {
 import { useCartStore } from '@store/cartStore';
 import { useAuthStore } from '@store/authStore';
 import { Navigate, useNavigate } from 'react-router-dom';
+import { formatDeliveryEstimate } from '@utils/format';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import axiosInstance from '@config/axiosInstance';
 import { cn } from '@utils/cn';
@@ -393,7 +394,7 @@ const Checkout: React.FC = () => {
                       </div>
                       <div className="text-right">
                         <p className="text-[10px] font-mono uppercase tracking-widest text-brand-text-muted">Est. Delivery</p>
-                        <p className="font-bold italic uppercase">Oct 24 - Oct 28</p>
+                        <p className="font-bold italic uppercase">{formatDeliveryEstimate()}</p>
                       </div>
                     </div>
                     
