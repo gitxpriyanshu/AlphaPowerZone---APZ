@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import Input from '@components/ui/Input';
 import Button from '@components/ui/Button';
@@ -10,12 +10,16 @@ const Login: React.FC = () => {
   const [password, setPassword] = useState('');
   const { login, isLoading } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // Only allow internal paths (prevents open-redirects like ?redirect=https://evil.com)
+  const redirectParam = searchParams.get('redirect') || '/';
+  const redirectTo = redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '/';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       await login({ email, password });
-      navigate('/');
+      navigate(redirectTo, { replace: true });
     } catch (err) {
       // Handled by toast
     }

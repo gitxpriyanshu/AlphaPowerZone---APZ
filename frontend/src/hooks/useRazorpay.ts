@@ -3,6 +3,7 @@ import { useAuthStore } from '../store/authStore';
 import { paymentService } from '../services/paymentService';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { useCartStore } from '../store/cartStore';
 
 interface RazorpayResponse {
   razorpay_order_id: string;
@@ -26,22 +27,31 @@ export const useRazorpay = () => {
   const [isLoading, setIsLoading] = useState(false);
   const { user } = useAuthStore();
   const navigate = useNavigate();
+  const clearCart = useCartStore((state) => state.clearCart);
 
   useEffect(() => {
+    // Load checkout.js once per page, reuse it afterwards.
+    if (window.Razorpay) {
+      setIsScriptLoaded(true);
+      return;
+    }
+    const existing = document.querySelector<HTMLScriptElement>('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      existing.addEventListener('load', () => setIsScriptLoaded(true));
+      return;
+    }
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
     script.onload = () => setIsScriptLoaded(true);
     document.body.appendChild(script);
 
-    return () => {
-      if (document.body.contains(script)) {
-        document.body.removeChild(script);
-      }
-    };
+    // Keep the script loaded; removing it on unmount caused repeated downloads.
   }, []);
 
-  const openRazorpay = async (options: PaymentOptions) => {
+  // contact: delivery phone, prefilled so the customer isn't asked for it again in Razorpay.
+  // onPaid: called after the payment is verified; if omitted, the cart is cleared and we go to /orders/confirmation.
+  const openRazorpay = async (options: PaymentOptions, contact?: string, onPaid?: (orderId: string) => void) => {
     if (!isScriptLoaded) {
       toast.error('Razorpay SDK failed to load. Are you online?');
       return;
@@ -72,7 +82,13 @@ export const useRazorpay = () => {
             });
 
             toast.success('Payment Successful!');
-            navigate(`/orders/confirmation`, { state: { orderId: orderData.orderId } });
+            if (onPaid) {
+              onPaid(orderData.orderId);
+            } else {
+              // Order is paid: empty the local cart (previously only COD did this).
+              clearCart();
+              navigate(`/orders/confirmation`, { state: { orderId: orderData.orderId } });
+            }
           } catch (error) {
             toast.error('Payment verification failed. Please contact support.');
           } finally {
@@ -82,7 +98,7 @@ export const useRazorpay = () => {
         prefill: {
           name: user?.name || '',
           email: user?.email || '',
-          contact: '', 
+          contact: contact || '',
         },
         theme: {
           color: '#C8A96E', 

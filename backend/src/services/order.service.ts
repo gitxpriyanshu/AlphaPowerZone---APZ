@@ -1,90 +1,144 @@
 import prisma from '../config/database.js';
 import { ApiError } from '../utils/ApiError.js';
 import { OrderStatus } from '@prisma/client';
+import { sanitizeOrderForCustomer } from '../utils/sanitize.js';
+import { restoreStock } from './payment.service.js';
+
+const productPublicSelect = { id: true, name: true, slug: true, images: true, price: true, comparePrice: true };
+
+/**
+ * Allowed status moves. Prevents mistakes like DELIVERED -> PENDING.
+ */
+const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  PENDING: ['CONFIRMED', 'CANCELLED'],
+  CONFIRMED: ['PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'],
+  PROCESSING: ['SHIPPED', 'DELIVERED', 'CANCELLED'],
+  SHIPPED: ['DELIVERED', 'CANCELLED'],
+  DELIVERED: ['REFUNDED'],
+  CANCELLED: ['REFUNDED'],
+  REFUNDED: [],
+};
+
+/** Stock was taken out for this order if it was COD or has been paid. */
+const stockWasReserved = (order: { paymentMethod: string; paymentStatus: string }) =>
+  order.paymentMethod === 'COD' || order.paymentStatus === 'PAID';
+
+const appendNote = (existing: string | null, text: string) =>
+  `${existing ? existing + '\n' : ''}[${new Date().toISOString()}] ${text}`;
 
 export const orderService = {
-  /**
-   * Get all orders for a user
-   */
+  /** Get all orders for a user (newest first). */
   getUserOrders: async (userId: string) => {
-    return prisma.order.findMany({
+    const orders = await prisma.order.findMany({
       where: { userId },
       include: {
-        items: { include: { product: true } },
+        items: { include: { product: { select: productPublicSelect } } },
         address: true,
       },
       orderBy: { createdAt: 'desc' },
+      take: 100,
     });
+    return orders.map(sanitizeOrderForCustomer);
   },
 
-  /**
-   * Get order with details and tracking
-   */
+  /** Get one order with details (owner sees everything, customer only their own). */
   getOrderById: async (userId: string, orderId: string, isOwner = false) => {
     const order = await prisma.order.findUnique({
       where: { id: orderId },
       include: {
-        items: { include: { product: true } },
+        items: { include: { product: { select: productPublicSelect } } },
         address: true,
         user: { select: { name: true, email: true } },
       },
     });
 
     if (!order) throw new ApiError(404, 'Order not found');
-    if (!isOwner && order.userId !== userId) throw new ApiError(403, 'Unauthorized');
+    if (!isOwner && order.userId !== userId) throw new ApiError(404, 'Order not found');
 
-    return order;
+    return isOwner ? order : sanitizeOrderForCustomer(order);
   },
 
-  /**
-   * Track order as guest (Requires Order ID and Email)
-   */
+  /** Track order as guest (requires Order ID + the account email). */
   trackGuestOrder: async (orderId: string, email: string) => {
     const order = await prisma.order.findUnique({
-      where: { id: orderId },
+      where: { id: String(orderId).trim() },
       include: {
-        items: { include: { product: true } },
+        items: { include: { product: { select: productPublicSelect } } },
         address: true,
         user: { select: { email: true, name: true } },
       },
     });
 
-    if (!order) throw new ApiError(404, 'Order not found');
-    if (order.user.email !== email) throw new ApiError(403, 'Unauthorized access to this order');
+    // Same error for "no such order" and "wrong email" so IDs can't be probed.
+    if (!order || order.user.email.toLowerCase() !== String(email).trim().toLowerCase()) {
+      throw new ApiError(404, 'No order found with these details');
+    }
 
-    return order;
+    return sanitizeOrderForCustomer(order);
   },
 
-  /**
-   * Update order status (Owner only)
-   */
+  /** Update order status (owner only). Restores stock when an order is cancelled. */
   updateStatus: async (orderId: string, status: OrderStatus, note?: string) => {
-    const order = await prisma.order.findUnique({ where: { id: orderId } });
-    if (!order) throw new ApiError(404, 'Order not found');
+    if (!Object.values(OrderStatus).includes(status)) {
+      throw new ApiError(400, 'Invalid order status');
+    }
 
-    return prisma.order.update({
-      where: { id: orderId },
-      data: { 
-        status,
-        notes: note ? `${order.notes || ''}\n[${new Date().toISOString()}] ${status}: ${note}` : order.notes,
-      },
+    return prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
+      if (!order) throw new ApiError(404, 'Order not found');
+      if (order.status === status) return order;
+
+      if (!ALLOWED_TRANSITIONS[order.status].includes(status)) {
+        throw new ApiError(400, `Cannot change order from ${order.status} to ${status}`);
+      }
+
+      let notes = appendNote(order.notes, `${status}${note ? `: ${note}` : ''}`);
+
+      if (status === 'CANCELLED' && stockWasReserved(order)) {
+        await restoreStock(tx, order.items);
+        if (order.paymentStatus === 'PAID') {
+          notes = appendNote(notes, 'Order was prepaid - issue refund from Razorpay dashboard.');
+        }
+      }
+
+      return tx.order.update({
+        where: { id: orderId },
+        data: {
+          status,
+          notes,
+          // Cash collected on delivery
+          ...(status === 'DELIVERED' && order.paymentMethod === 'COD' ? { paymentStatus: 'PAID' as const } : {}),
+        },
+      });
     });
   },
 
-  /**
-   * Cancel order (User only, if PENDING)
-   */
+  /** Customer cancel: allowed before the order ships. */
   cancelOrder: async (userId: string, orderId: string) => {
-    const order = await prisma.order.findUnique({ where: { id: orderId } });
-    if (!order || order.userId !== userId) throw new ApiError(404, 'Order not found');
+    return prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
+      if (!order || order.userId !== userId) throw new ApiError(404, 'Order not found');
 
-    if (order.status !== 'PENDING') {
-      throw new ApiError(400, `Cannot cancel order in ${order.status} state`);
-    }
+      if (!['PENDING', 'CONFIRMED'].includes(order.status)) {
+        throw new ApiError(400, `Order is already ${order.status.toLowerCase()} and can't be cancelled online. Please contact support.`);
+      }
 
-    return prisma.order.update({
-      where: { id: orderId },
-      data: { status: 'CANCELLED' },
+      if (stockWasReserved(order)) {
+        await restoreStock(tx, order.items);
+      }
+
+      const notes = appendNote(
+        order.notes,
+        order.paymentStatus === 'PAID'
+          ? 'Cancelled by customer - prepaid, refund pending.'
+          : 'Cancelled by customer.'
+      );
+
+      const updated = await tx.order.update({
+        where: { id: orderId },
+        data: { status: 'CANCELLED', notes },
+      });
+      return sanitizeOrderForCustomer(updated);
     });
   },
 };

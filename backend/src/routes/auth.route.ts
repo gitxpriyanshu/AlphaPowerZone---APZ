@@ -3,14 +3,15 @@ import { register, login, refreshAccessToken, getProfile, updateProfile } from '
 import { verifyJWT } from '../middlewares/auth.middleware.js';
 import { validate } from '../middlewares/validate.middleware.js';
 import { z } from 'zod';
+import { loginRateLimiter, userRateLimiter } from '../middlewares/rateLimit.middleware.js';
 
 const router = Router();
 
 const registerSchema = z.object({
   body: z.object({
-    name: z.string().min(2, 'Name must be at least 2 characters'),
-    email: z.string().email('Invalid email address'),
-    password: z.string().min(6, 'Password must be at least 6 characters'),
+    name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80),
+    email: z.string().trim().email('Invalid email address').max(254),
+    password: z.string().min(8, 'Password must be at least 8 characters').max(128),
   }),
 });
 
@@ -29,12 +30,12 @@ const updateProfileSchema = z.object({
   }),
 });
 
-router.post('/register', validate(registerSchema), register);
-router.post('/signup', validate(registerSchema), register); // Alias for frontend compatibility
-router.post('/login', validate(loginSchema), login);
-router.post('/signin', validate(loginSchema), login); // Alias for frontend compatibility
-router.post('/refresh-token', refreshAccessToken);
+router.post('/register', loginRateLimiter, validate(registerSchema), register);
+router.post('/signup', loginRateLimiter, validate(registerSchema), register); // Alias for frontend compatibility
+router.post('/login', loginRateLimiter, validate(loginSchema), login);
+router.post('/signin', loginRateLimiter, validate(loginSchema), login); // Alias for frontend compatibility
+router.post('/refresh-token', loginRateLimiter, refreshAccessToken);
 router.get('/me', verifyJWT, getProfile);
-router.patch('/update-profile', verifyJWT, validate(updateProfileSchema), updateProfile);
+router.patch('/update-profile', verifyJWT, userRateLimiter, validate(updateProfileSchema), updateProfile);
 
 export default router;

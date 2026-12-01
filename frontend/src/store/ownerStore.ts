@@ -29,7 +29,7 @@ export const useOwnerStore = create<OwnerState>()(
       logout: () => {
         localStorage.removeItem('apz_owner_token');
         set({ owner: null, token: null, isAuthenticated: false });
-        window.location.href = '/admin/login';
+        window.location.href = '/owner/login';
       },
     }),
     {

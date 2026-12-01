@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
+import { useSearchParams } from 'react-router-dom';
 import { Search, X, SlidersHorizontal, LayoutGrid, List, Filter } from 'lucide-react';
 import { useProducts } from '@hooks/useProducts';
 import { useDebounce } from '@hooks/useDebounce';
@@ -13,7 +14,9 @@ import { cn } from '@utils/cn';
 
 const Shop: React.FC = () => {
   const { categories: dbCategories } = useData();
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchParams] = useSearchParams();
+  // Allows links like /shop?search=creatine (used by the AI plan's supplement cards)
+  const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '');
   const debouncedSearch = useDebounce(searchTerm, 300);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [isFilterOpen, setIsFilterOpen] = useState(false);

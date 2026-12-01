@@ -41,3 +41,27 @@ export const verifyOwnerJWT = asyncHandler(async (req: Request, res: Response, n
     throw new ApiError(401, 'Invalid access token');
   }
 });
+
+/**
+ * Like verifyOwnerJWT but never rejects: sets req.owner when a valid owner token is
+ * present, otherwise continues as a normal public request. Used on product GET
+ * routes so the admin panel sees cost prices and inactive products, customers don't.
+ */
+export const optionalOwner = async (req: Request, _res: Response, next: NextFunction) => {
+  try {
+    const token = req.headers['x-owner-token']?.toString() || req.headers.authorization?.replace('Bearer ', '');
+    if (token) {
+      const decoded = jwt.verify(token, env.JWT_SECRET) as { id: string; role?: string };
+      if (decoded.role === 'owner') {
+        const owner = await prisma.owner.findUnique({
+          where: { id: decoded.id },
+          select: { id: true, email: true, name: true },
+        });
+        if (owner) req.owner = owner;
+      }
+    }
+  } catch {
+    // invalid/expired token on a public route: treat as anonymous
+  }
+  next();
+};

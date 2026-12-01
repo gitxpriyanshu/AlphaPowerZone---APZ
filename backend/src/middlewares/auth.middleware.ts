@@ -16,7 +16,12 @@ export const verifyJWT = asyncHandler(async (req: Request, res: Response, next: 
       throw new ApiError(401, 'Unauthorized request');
     }
 
-    const decodedToken = jwt.verify(token, env.JWT_SECRET) as { id: string };
+    const decodedToken = jwt.verify(token, env.JWT_SECRET) as { id: string; type?: string; role?: string };
+
+    // Refresh tokens and owner tokens are not valid for customer routes.
+    if (decodedToken.type === 'refresh' || decodedToken.role === 'owner') {
+      throw new ApiError(401, 'Invalid access token');
+    }
 
     const user = await prisma.user.findUnique({
       where: { id: decodedToken.id },

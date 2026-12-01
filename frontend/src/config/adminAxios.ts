@@ -17,7 +17,8 @@ adminAxios.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem('apz_owner_token');
-      window.location.href = '/admin/login';
+      localStorage.removeItem('apz-owner-storage');
+      window.location.href = '/owner/login';
     }
     return Promise.reject(error);
   }

@@ -7,7 +7,8 @@ import {
 } from 'lucide-react';
 import { useCartStore } from '@store/cartStore';
 import { useAuthStore } from '@store/authStore';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { formatDeliveryEstimate } from '@utils/format';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import axiosInstance from '@config/axiosInstance';
 import { cn } from '@utils/cn';
@@ -127,7 +128,15 @@ const Checkout: React.FC = () => {
     };
 
     if (paymentMethod === 'razorpay') {
-      await openRazorpay(orderData);
+      const phone = addresses?.find((a: any) => a.id === selectedAddressId)?.phone;
+      // Show the same in-page confirmation as COD. Clearing the cart before step 3 is set
+      // used to trip the empty-cart redirect below and send paid customers to /shop.
+      const paidSnapshot = { total, items: items.map(i => ({ ...i, qty: i.quantity, price: i.product.price })) };
+      await openRazorpay(orderData, phone, (orderId) => {
+        setOrderConfirmedData({ id: orderId, ...paidSnapshot });
+        setStep(3);
+        clearCart();
+      });
     } else {
       orderMutation.mutate(orderData);
     }
@@ -158,15 +167,13 @@ const Checkout: React.FC = () => {
   };
 
   if (items.length === 0 && step !== 3) {
-    navigate('/shop');
-    return null;
+    return <Navigate to="/shop" replace />;
   }
 
   return (
     <div className="min-h-screen bg-brand-background pt-28 pb-24 px-6 md:px-12 lg:px-24">
       <Helmet>
         <title>Checkout | AlphaPowerZone</title>
-        <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
       </Helmet>
 
       <div className="max-w-6xl mx-auto">
@@ -387,7 +394,7 @@ const Checkout: React.FC = () => {
                       </div>
                       <div className="text-right">
                         <p className="text-[10px] font-mono uppercase tracking-widest text-brand-text-muted">Est. Delivery</p>
-                        <p className="font-bold italic uppercase">Oct 24 - Oct 28</p>
+                        <p className="font-bold italic uppercase">{formatDeliveryEstimate()}</p>
                       </div>
                     </div>
                     

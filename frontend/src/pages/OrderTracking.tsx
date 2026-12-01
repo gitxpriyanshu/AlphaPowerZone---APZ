@@ -9,6 +9,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import axiosInstance from '@config/axiosInstance';
 import { cn } from '@utils/cn';
+import { formatDeliveryEstimate } from '@utils/format';
 import Button from '@components/ui/Button';
 import Skeleton from '@components/ui/Skeleton';
 import { useRazorpay } from '@hooks/useRazorpay';
@@ -68,7 +69,11 @@ const OrderTracking: React.FC = () => {
             <Clock className="text-brand-accent" size={20} />
             <div>
               <p className="text-[10px] font-mono uppercase tracking-widest text-brand-text-muted">Est. Delivery</p>
-              <p className="font-bold uppercase italic">Oct 26, 2026</p>
+              <p className="font-bold uppercase italic">
+                {order.status === 'DELIVERED' ? 'Delivered'
+                  : order.status === 'CANCELLED' || order.status === 'REFUNDED' ? '—'
+                  : formatDeliveryEstimate(order.createdAt)}
+              </p>
             </div>
           </div>
         </div>

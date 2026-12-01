@@ -6,18 +6,20 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('🌱 Seeding database...');
 
-  // Create Owner
-  const hashedOwnerPassword = await bcrypt.hash('admin123', 10);
-  const owner = await prisma.owner.upsert({
-    where: { email: 'admin@alphapowerzone.com' },
-    update: {},
-    create: {
-      name: 'Alpha Owner',
-      email: 'admin@alphapowerzone.com',
-      password: hashedOwnerPassword,
-    },
-  });
-  console.log('✅ Owner created:', owner.email);
+  // Create Owner only when credentials are provided via env (never a default password).
+  const ownerEmail = process.env.SEED_OWNER_EMAIL;
+  const ownerPassword = process.env.SEED_OWNER_PASSWORD;
+  if (ownerEmail && ownerPassword && ownerPassword.length >= 12) {
+    const hashedOwnerPassword = await bcrypt.hash(ownerPassword, 10);
+    const owner = await prisma.owner.upsert({
+      where: { email: ownerEmail },
+      update: {},
+      create: { name: 'Store Owner', email: ownerEmail, password: hashedOwnerPassword },
+    });
+    console.log('✅ Owner created:', owner.email);
+  } else {
+    console.log('ℹ️  Skipping owner: set SEED_OWNER_EMAIL and SEED_OWNER_PASSWORD (12+ chars) to create one.');
+  }
 
   // Create Categories
   const categories = await Promise.all([

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { signin, logout } from '../controllers/owner.controller.js';
 import { validate } from '../middlewares/validate.middleware.js';
 import { z } from 'zod';
+import { ownerLoginRateLimiter } from '../middlewares/rateLimit.middleware.js';
 
 const router = Router();
 
@@ -13,7 +14,7 @@ const signinSchema = z.object({
   }),
 });
 
-router.post('/signin', validate(signinSchema), signin);
+router.post('/signin', ownerLoginRateLimiter, validate(signinSchema), signin);
 router.post('/logout', logout);
 
 export default router;

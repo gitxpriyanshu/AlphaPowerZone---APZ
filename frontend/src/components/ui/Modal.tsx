@@ -67,7 +67,7 @@ const Modal: React.FC<ModalProps> = ({
               className
             )}
           >
-            {(title || onClose) && (
+            {(
               <div className="flex items-center justify-between p-4 border-b border-zinc-800 bg-zinc-900/50">
                 {title && <h3 className="text-lg font-bold text-white">{title}</h3>}
                 <button

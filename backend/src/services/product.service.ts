@@ -1,5 +1,6 @@
 import prisma from '../config/database.js';
 import { Prisma } from '@prisma/client';
+import { stripProductCost } from '../utils/sanitize.js';
 
 interface ProductQuery {
   search?: string;
@@ -19,7 +20,7 @@ export const productService = {
   /**
    * Advanced product search and filtering
    */
-  getProducts: async (query: ProductQuery) => {
+  getProducts: async (query: ProductQuery, isOwner = false) => {
     const {
       search,
       category,
@@ -34,12 +35,15 @@ export const productService = {
       admin = 'false'
     } = query;
 
-    const skip = (parseInt(page) - 1) * parseInt(limit);
-    const take = parseInt(limit);
+    // Cap page size so one request can't pull the whole catalog.
+    const maxLimit = isOwner ? 500 : 100;
+    const pageNum = Math.max(1, parseInt(page) || 1);
+    const take = Math.min(maxLimit, Math.max(1, parseInt(limit) || 12));
+    const skip = (pageNum - 1) * take;
 
-    // Build where clause
+    // Build where clause (inactive products are visible to the owner only)
     const where: Prisma.ProductWhereInput = {
-      isActive: admin === 'true' ? undefined : true,
+      isActive: isOwner && admin === 'true' ? undefined : true,
     };
 
     if (search) {
@@ -104,11 +108,11 @@ export const productService = {
     const totalPages = Math.ceil(total / take);
 
     return {
-      products,
+      products: isOwner ? products : products.map((p) => stripProductCost(p)),
       total,
-      page: parseInt(page),
+      page: pageNum,
       totalPages,
-      hasNext: parseInt(page) < totalPages,
+      hasNext: pageNum < totalPages,
     };
   },
 };

@@ -66,33 +66,20 @@ export const analyzeFitness = asyncHandler(async (req: Request, res: Response) =
 
   } catch (error: any) {
     console.error('AI Service Error:', error.response?.data || error.message);
+    const upstream = error.response?.status;
+    const detail = error.response?.data?.detail;
+    // 422 = invalid input from the user; anything else is our problem (never pass a 401
+    // through, the frontend would log the customer out).
+    if (upstream === 422 || upstream === 400) {
+      throw new ApiError(400, typeof detail === 'string' ? detail : 'Please check your details and try again.');
+    }
     throw new ApiError(
-      error.response?.status || 500,
-      error.response?.data?.detail || `Error communicating with AI Service: ${error.message}`
+      upstream === 503 || upstream === 429 ? 503 : 502,
+      typeof detail === 'string' && upstream === 503
+        ? detail
+        : 'AI service is temporarily unavailable. Please try again in a minute.'
     );
   }
-});
-
-/**
- * @desc    Debug AI service connectivity
- * @route   GET /api/v1/fitness/debug
- * @access  Public
- */
-export const debugNetwork = asyncHandler(async (req: Request, res: Response) => {
-  const aiServiceUrl = process.env.PYTHON_AI_SERVICE_URL || 'http://localhost:8000';
-  let result: any = {};
-
-  try {
-    const response = await axios.get(`${aiServiceUrl}/health`, { timeout: 10000 });
-    result = { status: response.status, data: response.data };
-  } catch (e: any) {
-    result = { error: e.message, status: e.response?.status };
-  }
-
-  res.status(200).json({
-    current_env_url: aiServiceUrl,
-    health: result
-  });
 });
 
 /**

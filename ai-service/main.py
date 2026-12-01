@@ -1,25 +1,23 @@
 import uvicorn
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from routers import fitness
 from config import get_settings
 
 settings = get_settings()
 
+import os
+
 app = FastAPI(
+    docs_url=None if os.getenv("ENV", "production") == "production" else "/docs",
+    redoc_url=None,
+    openapi_url=None if os.getenv("ENV", "production") == "production" else "/openapi.json",
     title="AlphaPowerZone AI Fitness Service",
     description="Intelligent fitness profile analysis and personalized plan generation.",
     version="2.0.0"
 )
 
-# CORS Configuration
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"], # In production, restrict to Node.js backend URL
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# No CORS: this service is called server-to-server by the Node backend only
+# (with X-API-Key). Browsers should never call it directly.
 
 # Include Routers
 app.include_router(fitness.router)
@@ -27,8 +25,7 @@ app.include_router(fitness.router)
 @app.get("/")
 async def root():
     return {
-        "message": "Welcome to APZ AI Fitness Intelligence API",
-        "docs": "/docs"
+        "message": "APZ AI Fitness Intelligence API"
     }
 
 @app.get("/health")
