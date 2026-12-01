@@ -49,7 +49,9 @@ export const useRazorpay = () => {
     // Keep the script loaded; removing it on unmount caused repeated downloads.
   }, []);
 
-  const openRazorpay = async (options: PaymentOptions) => {
+  // contact: delivery phone, prefilled so the customer isn't asked for it again in Razorpay.
+  // onPaid: called after the payment is verified; if omitted, the cart is cleared and we go to /orders/confirmation.
+  const openRazorpay = async (options: PaymentOptions, contact?: string, onPaid?: (orderId: string) => void) => {
     if (!isScriptLoaded) {
       toast.error('Razorpay SDK failed to load. Are you online?');
       return;
@@ -79,10 +81,14 @@ export const useRazorpay = () => {
               orderId: orderData.orderId,
             });
 
-            // Order is paid: empty the local cart (previously only COD did this).
-            clearCart();
             toast.success('Payment Successful!');
-            navigate(`/orders/confirmation`, { state: { orderId: orderData.orderId } });
+            if (onPaid) {
+              onPaid(orderData.orderId);
+            } else {
+              // Order is paid: empty the local cart (previously only COD did this).
+              clearCart();
+              navigate(`/orders/confirmation`, { state: { orderId: orderData.orderId } });
+            }
           } catch (error) {
             toast.error('Payment verification failed. Please contact support.');
           } finally {
@@ -92,7 +98,7 @@ export const useRazorpay = () => {
         prefill: {
           name: user?.name || '',
           email: user?.email || '',
-          contact: '', 
+          contact: contact || '',
         },
         theme: {
           color: '#C8A96E', 

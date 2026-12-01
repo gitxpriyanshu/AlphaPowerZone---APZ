@@ -31,7 +31,7 @@ const OrderConfirmation: React.FC = () => {
           transition={{ delay: 0.1 }}
           className="text-brand-text-secondary text-lg mb-12 max-w-lg mx-auto"
         >
-          Your elite gear is being prepared for dispatch. We've sent a confirmation email with all the details.
+          Your elite gear is being prepared for dispatch. You can track it anytime from your orders.
         </motion.p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12 text-left">
