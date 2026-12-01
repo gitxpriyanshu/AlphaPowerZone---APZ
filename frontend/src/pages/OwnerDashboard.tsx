@@ -58,6 +58,7 @@ const OwnerDashboard = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('overview');
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   
   const [metrics, setMetrics] = useState<any>(null);
@@ -313,20 +314,51 @@ const OwnerDashboard = () => {
     { id: 7, label: 'Total Orders', value: metrics?.totalOrders || '0', icon: FiShoppingBag, color: 'text-brand-accent', bg: 'bg-brand-accent/10' },
   ];
 
+  const navItems = [
+    { id: 'overview', label: 'Overview', icon: FiGrid },
+    { id: 'products', label: 'Products', icon: FiBox },
+    { id: 'categories', label: 'Categories', icon: FiLayers },
+    { id: 'brands', label: 'Brands', icon: FiTag },
+    { id: 'orders', label: 'Orders', icon: FiShoppingBag },
+    { id: 'customers', label: 'Customers', icon: FiUsers },
+    { id: 'settings', label: 'Settings', icon: FiSettings },
+  ];
+
+  // Shared by the desktop sidebar (lg+) and the mobile drawer (below lg).
+  const renderSidebarContent = (showLabels: boolean, onNavigate?: () => void) => (
+    <div className="flex flex-col h-full py-8">
+      <div className="px-6 mb-12 flex items-center gap-4"><div className="w-10 h-10 bg-brand-accent rounded-brand-lg flex items-center justify-center shadow-brand-lg shadow-brand-accent/20"><span className="font-black italic text-brand-background text-xl">APZ</span></div>{showLabels && <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="font-black italic uppercase tracking-tighter text-xl">Owner Portal</motion.span>}</div>
+      <nav className="flex-1 px-4 space-y-2 overflow-y-auto">{navItems.map((item) => (<button key={item.id} onClick={() => { setActiveTab(item.id); onNavigate?.(); }} className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-brand-xl transition-all duration-300 ${activeTab === item.id ? 'bg-brand-accent text-brand-background font-black shadow-brand-lg shadow-brand-accent/10' : 'text-brand-text-muted hover:bg-brand-surface-alt hover:text-brand-text-primary'}`}><item.icon className="w-5 h-5 flex-shrink-0" />{showLabels && <span className="text-xs uppercase tracking-widest font-black">{item.label}</span>}</button>))} </nav>
+      <div className="px-4 pt-4 border-t border-brand-border"><button onClick={handleLogout} className="w-full flex items-center gap-4 px-4 py-3.5 rounded-brand-xl text-brand-error hover:bg-brand-error/10 transition-all duration-300"><FiLogOut className="w-5 h-5" />{showLabels && <span className="text-xs uppercase tracking-widest font-black">Log Out</span>}</button></div>
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-brand-background text-brand-text-primary flex font-sans selection:bg-brand-accent selection:text-brand-background">
-      <motion.aside initial={false} animate={{ width: isSidebarOpen ? '280px' : '80px' }} className="fixed left-0 top-0 h-full bg-brand-surface-alt/50 backdrop-blur-2xl border-r border-brand-border z-50 overflow-hidden hidden md:block">
-        <div className="flex flex-col h-full py-8">
-          <div className="px-6 mb-12 flex items-center gap-4"><div className="w-10 h-10 bg-brand-accent rounded-brand-lg flex items-center justify-center shadow-brand-lg shadow-brand-accent/20"><span className="font-black italic text-brand-background text-xl">APZ</span></div>{isSidebarOpen && <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="font-black italic uppercase tracking-tighter text-xl">Owner Portal</motion.span>}</div>
-          <nav className="flex-1 px-4 space-y-2">{[{ id: 'overview', label: 'Overview', icon: FiGrid }, { id: 'products', label: 'Products', icon: FiBox }, { id: 'categories', label: 'Categories', icon: FiLayers }, { id: 'brands', label: 'Brands', icon: FiTag }, { id: 'orders', label: 'Orders', icon: FiShoppingBag }, { id: 'customers', label: 'Customers', icon: FiUsers }, { id: 'settings', label: 'Settings', icon: FiSettings }].map((item) => (<button key={item.id} onClick={() => setActiveTab(item.id)} className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-brand-xl transition-all duration-300 ${activeTab === item.id ? 'bg-brand-accent text-brand-background font-black shadow-brand-lg shadow-brand-accent/10' : 'text-brand-text-muted hover:bg-brand-surface-alt hover:text-brand-text-primary'}`}><item.icon className="w-5 h-5 flex-shrink-0" />{isSidebarOpen && <span className="text-xs uppercase tracking-widest font-black">{item.label}</span>}</button>))} </nav>
-          <div className="px-4 pt-4 border-t border-brand-border"><button onClick={handleLogout} className="w-full flex items-center gap-4 px-4 py-3.5 rounded-brand-xl text-brand-error hover:bg-brand-error/10 transition-all duration-300"><FiLogOut className="w-5 h-5" />{isSidebarOpen && <span className="text-xs uppercase tracking-widest font-black">Log Out</span>}</button></div>
-        </div>
+      <motion.aside initial={false} animate={{ width: isSidebarOpen ? '280px' : '80px' }} className="fixed left-0 top-0 h-full bg-brand-surface-alt/50 backdrop-blur-2xl border-r border-brand-border z-50 overflow-hidden hidden lg:block">
+        {renderSidebarContent(isSidebarOpen)}
       </motion.aside>
 
-      <main className="flex-1 transition-all duration-300 min-h-screen pb-20" style={{ marginLeft: isSidebarOpen ? '280px' : '80px' }}>
-        <header className="sticky top-0 z-40 w-full h-20 bg-brand-background/80 backdrop-blur-xl border-b border-brand-border px-8 flex items-center justify-between">
-          <div><h2 className="text-2xl font-black italic uppercase tracking-tighter">{activeTab === 'overview' ? 'Command Center' : activeTab.toUpperCase()}</h2><p className="text-[10px] uppercase tracking-[0.3em] text-brand-text-muted font-black">System Administrator Access • {new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p></div>
-          <div className="flex items-center gap-6">
+      {/* Mobile / tablet navigation drawer */}
+      <AnimatePresence>
+        {isMobileNavOpen && (
+          <div className="fixed inset-0 z-[90] lg:hidden">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setIsMobileNavOpen(false)} className="absolute inset-0 bg-brand-background/80 backdrop-blur-sm" />
+            <motion.aside initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ type: 'tween', duration: 0.25 }} className="absolute left-0 top-0 h-full w-[280px] max-w-[85vw] bg-brand-surface-alt border-r border-brand-border shadow-brand-2xl">
+              <button onClick={() => setIsMobileNavOpen(false)} aria-label="Close menu" className="absolute top-8 right-4 w-10 h-10 flex items-center justify-center rounded-full text-brand-text-muted hover:text-brand-accent hover:bg-brand-background/50 transition-all"><FiX className="w-5 h-5" /></button>
+              {renderSidebarContent(true, () => setIsMobileNavOpen(false))}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
+
+      <main className={cn('flex-1 min-w-0 transition-all duration-300 min-h-screen pb-20', isSidebarOpen ? 'lg:ml-[280px]' : 'lg:ml-[80px]')}>
+        <header className="sticky top-0 z-40 w-full h-16 sm:h-20 bg-brand-background/80 backdrop-blur-xl border-b border-brand-border px-4 sm:px-8 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button onClick={() => setIsMobileNavOpen(true)} aria-label="Open menu" className="lg:hidden flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-brand-xl border border-brand-border bg-brand-surface-alt/50 text-brand-text-primary hover:border-brand-accent hover:text-brand-accent transition-all"><FiMenu className="w-5 h-5" /></button>
+            <div className="min-w-0"><h2 className="text-lg sm:text-2xl font-black italic uppercase tracking-tighter truncate">{activeTab === 'overview' ? 'Command Center' : activeTab.toUpperCase()}</h2><p className="text-[10px] uppercase tracking-[0.3em] text-brand-text-muted font-black truncate hidden sm:block">System Administrator Access • {new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p></div>
+          </div>
+          <div className="flex items-center gap-3 sm:gap-6 flex-shrink-0">
             <div className="relative hidden sm:block">
               <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-brand-text-muted w-4 h-4" />
               <input 
@@ -334,7 +366,7 @@ const OwnerDashboard = () => {
                 placeholder="GLOBAL SEARCH..." 
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
-                className="bg-brand-surface-alt/50 border border-brand-border rounded-full py-2.5 pl-12 pr-6 text-[10px] font-black uppercase tracking-widest focus:border-brand-accent outline-none w-64 transition-all" 
+                className="bg-brand-surface-alt/50 border border-brand-border rounded-full py-2.5 pl-12 pr-6 text-[10px] font-black uppercase tracking-widest focus:border-brand-accent outline-none w-44 md:w-64 transition-all" 
               />
             </div>
             <div className="flex items-center gap-3 bg-brand-surface-alt/50 border border-brand-border rounded-full px-4 py-1.5 shadow-brand-sm">
@@ -344,7 +376,7 @@ const OwnerDashboard = () => {
           </div>
         </header>
 
-        <div className="p-8 max-w-7xl mx-auto">
+        <div className="p-4 sm:p-8 max-w-7xl mx-auto">
           <AnimatePresence mode="wait">
             {activeTab === 'overview' && (
               <motion.div key="overview" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-8">
@@ -366,18 +398,18 @@ const OwnerDashboard = () => {
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                   {/* Sales Chart Section */}
-                  <div className="lg:col-span-2 bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-8 backdrop-blur-xl">
-                    <div className="flex items-center justify-between mb-8">
+                  <div className="lg:col-span-2 bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl">
+                    <div className="flex items-center justify-between gap-3 mb-6 sm:mb-8">
                       <div>
                         <h3 className="text-lg font-black italic uppercase tracking-tight">Tactical Sales Performance</h3>
                         <p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest mt-1">7-Day Revenue Analysis</p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-shrink-0">
                         <div className="w-2 h-2 bg-brand-accent rounded-full animate-pulse" />
-                        <span className="text-[8px] font-black uppercase text-brand-accent">Real-time Stream</span>
+                        <span className="text-[8px] font-black uppercase text-brand-accent whitespace-nowrap">Real-time Stream</span>
                       </div>
                     </div>
-                    <div className="h-[300px] w-full">
+                    <div className="h-[240px] sm:h-[300px] w-full -ml-2 sm:ml-0">
                       <ResponsiveContainer width="100%" height="100%">
                         <AreaChart data={revenueData}>
                           <defs>
@@ -400,7 +432,7 @@ const OwnerDashboard = () => {
                   </div>
 
                   {/* Inventory Health Radar */}
-                  <div className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-8 backdrop-blur-xl">
+                  <div className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl">
                     <div className="flex items-center justify-between mb-8">
                       <h3 className="text-sm font-black italic uppercase tracking-tight">Inventory Health Radar</h3>
                       <FiActivity className="text-brand-error animate-pulse" />
@@ -432,24 +464,24 @@ const OwnerDashboard = () => {
                   </div>
                 </div>
 
-                <div className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-8 backdrop-blur-xl">
+                <div className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl">
                   <div className="flex items-center justify-between mb-8">
                     <h3 className="text-lg font-black italic uppercase tracking-tight">Recent Inventory</h3>
                     <button onClick={() => setActiveTab('products')} className="text-[10px] font-black uppercase tracking-widest text-brand-accent hover:underline decoration-2 underline-offset-4">View All</button>
                   </div>
                   <div className="space-y-4">
                     {products.slice(0, 5).map((product) => (
-                      <div key={product.id} className="flex items-center justify-between p-4 bg-brand-background/50 border border-brand-border rounded-brand-2xl hover:border-brand-accent/20 transition-all">
-                        <div className="flex items-center gap-4">
-                          <div className="w-10 h-10 bg-brand-surface-alt rounded-brand-lg overflow-hidden border border-brand-border">
+                      <div key={product.id} className="flex items-center justify-between gap-3 p-3 sm:p-4 bg-brand-background/50 border border-brand-border rounded-brand-2xl hover:border-brand-accent/20 transition-all">
+                        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                          <div className="w-10 h-10 flex-shrink-0 bg-brand-surface-alt rounded-brand-lg overflow-hidden border border-brand-border">
                             <img src={product.images?.[0] || '/placeholder.png'} className="w-full h-full object-cover" />
                           </div>
-                          <div>
-                            <p className="text-xs font-black uppercase text-brand-text-primary">{product.name}</p>
+                          <div className="min-w-0">
+                            <p className="text-xs font-black uppercase text-brand-text-primary truncate">{product.name}</p>
                             <p className="text-[10px] text-brand-text-muted font-medium mt-0.5">MRP: ₹{product.comparePrice} • Stock: {product.stock}</p>
                           </div>
                         </div>
-                        <div className="text-right">
+                        <div className="text-right flex-shrink-0">
                           <p className="text-[10px] font-black text-brand-accent uppercase">₹{product.price}</p>
                           <p className="text-[8px] text-emerald-500 font-black">{product.discount}% OFF</p>
                         </div>
@@ -459,18 +491,37 @@ const OwnerDashboard = () => {
                 </div>
               </motion.div>
             )}
-            {activeTab === 'products' && (<motion.div key="products" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-8 backdrop-blur-xl"><div className="flex items-center justify-between mb-8"><div><h3 className="text-2xl font-black italic uppercase tracking-tighter">Inventory Management</h3><div className="flex items-center gap-2 mt-1">{selectedCategoryFilter ? (<div className="flex items-center gap-2 bg-brand-accent/10 border border-brand-accent/20 px-2 py-1 rounded-full"><span className="text-[8px] font-black uppercase text-brand-accent">Filtering: {categories.find(c => c.id === selectedCategoryFilter)?.name}</span><button onClick={() => setSelectedCategoryFilter(null)} className="hover:text-brand-accent text-brand-text-muted transition-colors"><FiX className="w-2.5 h-2.5" /></button></div>) : (<p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest">Total {products.length} Products Found</p>)}</div></div><button onClick={() => { setIsEditing(false); setEditId(null); setIsAddProductModalOpen(true); }} className="bg-brand-accent text-brand-background px-6 py-3 rounded-brand-xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all shadow-brand-lg shadow-brand-accent/20"><FiPlus className="inline mr-2 w-4 h-4" /> Add Product</button></div><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr className="border-b border-brand-border text-[10px] font-black uppercase tracking-widest text-brand-text-muted"><th className="pb-4 pl-4">Product</th><th className="pb-4">Category</th><th className="pb-4">Pricing (₹)</th><th className="pb-4">Stock</th><th className="pb-4">Status</th><th className="pb-4 text-right pr-4">Actions</th></tr></thead><tbody className="divide-y divide-brand-border/50">{products.filter(p => !selectedCategoryFilter || p.categoryId === selectedCategoryFilter).map((product) => (<tr key={product.id} className="group hover:bg-brand-surface-alt/20 transition-all"><td className="py-4 pl-4"><div className="flex items-center gap-4"><div className="w-12 h-12 bg-brand-surface-alt rounded-brand-lg overflow-hidden border border-brand-border"><img src={product.images?.[0] || '/placeholder.png'} className="w-full h-full object-cover" /></div><span className="text-xs font-black uppercase text-brand-text-primary">{product.name}</span></div></td><td className="py-4 text-[10px] font-bold text-brand-text-muted uppercase">{product.brand?.name && <span className="block text-brand-text-primary">{product.brand.name}</span>}{product.category?.name || 'Uncategorized'}</td><td className="py-4"><div><p className="text-xs font-black italic text-brand-text-primary">{(product.variants?.filter((v: any) => v.isActive).length || 0) > 1 ? 'from ' : ''}₹{product.price}</p><p className="text-[8px] text-brand-text-muted line-through">₹{product.comparePrice}</p></div></td><td className="py-4"><span className={`text-[10px] font-black uppercase px-2 py-1 rounded-full ${product.stock <= 5 ? 'bg-brand-error/10 text-brand-error' : 'bg-emerald-500/10 text-emerald-500'}`}>{product.stock} IN STOCK</span>{(product.variants?.filter((v: any) => v.isActive).length || 0) > 1 && <span className="block mt-1 text-[9px] font-black uppercase text-brand-text-muted">{product.variants.filter((v: any) => v.isActive).length} variants</span>}</td><td className="py-4">{product.isActive === false ? (<span className="text-[10px] font-black uppercase text-brand-text-muted">HIDDEN</span>) : (<span className="text-[10px] font-black uppercase text-emerald-500 flex items-center gap-1"><div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" /> ACTIVE</span>)}</td><td className="py-4 text-right pr-4"><button onClick={() => handleEditClick(product)} className="text-brand-text-muted hover:text-brand-accent p-2 transition-all"><FiSettings className="w-4 h-4" /></button></td></tr>))}</tbody></table></div></motion.div>)}
+            {activeTab === 'products' && (<motion.div key="products" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl"><div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 sm:mb-8"><div><h3 className="text-xl sm:text-2xl font-black italic uppercase tracking-tighter">Inventory Management</h3><div className="flex items-center gap-2 mt-1">{selectedCategoryFilter ? (<div className="flex items-center gap-2 bg-brand-accent/10 border border-brand-accent/20 px-2 py-1 rounded-full"><span className="text-[8px] font-black uppercase text-brand-accent">Filtering: {categories.find(c => c.id === selectedCategoryFilter)?.name}</span><button onClick={() => setSelectedCategoryFilter(null)} className="hover:text-brand-accent text-brand-text-muted transition-colors"><FiX className="w-2.5 h-2.5" /></button></div>) : (<p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest">Total {products.length} Products Found</p>)}</div></div><button onClick={() => { setIsEditing(false); setEditId(null); setIsAddProductModalOpen(true); }} className="w-full sm:w-auto flex-shrink-0 whitespace-nowrap bg-brand-accent text-brand-background px-6 py-3 rounded-brand-xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all shadow-brand-lg shadow-brand-accent/20"><FiPlus className="inline mr-2 w-4 h-4" /> Add Product</button></div>
+              {/* Phones: stacked cards */}
+              <div className="md:hidden space-y-3">{products.filter(p => !selectedCategoryFilter || p.categoryId === selectedCategoryFilter).map((product) => { const activeVariants = product.variants?.filter((v: any) => v.isActive).length || 0; return (
+                <div key={product.id} className="flex items-start gap-3 p-3 bg-brand-background/50 border border-brand-border rounded-brand-2xl">
+                  <div className="w-14 h-14 flex-shrink-0 bg-brand-surface-alt rounded-brand-lg overflow-hidden border border-brand-border"><img src={product.images?.[0] || '/placeholder.png'} className="w-full h-full object-cover" /></div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-black uppercase text-brand-text-primary line-clamp-2">{product.name}</p>
+                    <p className="text-[10px] font-bold text-brand-text-muted uppercase truncate mt-0.5">{product.brand?.name && <span className="text-brand-text-primary">{product.brand.name} • </span>}{product.category?.name || 'Uncategorized'}</p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2">
+                      <span className="text-xs font-black italic text-brand-text-primary">{activeVariants > 1 ? 'from ' : ''}₹{product.price}</span>
+                      <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${product.stock <= 5 ? 'bg-brand-error/10 text-brand-error' : 'bg-emerald-500/10 text-emerald-500'}`}>{product.stock} in stock</span>
+                      {activeVariants > 1 && <span className="text-[9px] font-black uppercase text-brand-text-muted">{activeVariants} variants</span>}
+                      {product.isActive === false ? <span className="text-[9px] font-black uppercase text-brand-text-muted">Hidden</span> : <span className="text-[9px] font-black uppercase text-emerald-500">Active</span>}
+                    </div>
+                  </div>
+                  <button onClick={() => handleEditClick(product)} aria-label={`Edit ${product.name}`} className="flex-shrink-0 w-11 h-11 flex items-center justify-center rounded-brand-xl border border-brand-border bg-brand-surface-alt text-brand-text-muted hover:text-brand-accent hover:border-brand-accent transition-all"><FiSettings className="w-4 h-4" /></button>
+                </div>
+              ); })}</div>
+              {/* Tablet / desktop: table */}
+              <div className="hidden md:block overflow-x-auto"><table className="w-full text-left"><thead><tr className="border-b border-brand-border text-[10px] font-black uppercase tracking-widest text-brand-text-muted"><th className="pb-4 pl-4">Product</th><th className="pb-4">Category</th><th className="pb-4">Pricing (₹)</th><th className="pb-4">Stock</th><th className="pb-4">Status</th><th className="pb-4 text-right pr-4">Actions</th></tr></thead><tbody className="divide-y divide-brand-border/50">{products.filter(p => !selectedCategoryFilter || p.categoryId === selectedCategoryFilter).map((product) => (<tr key={product.id} className="group hover:bg-brand-surface-alt/20 transition-all"><td className="py-4 pl-4"><div className="flex items-center gap-4"><div className="w-12 h-12 bg-brand-surface-alt rounded-brand-lg overflow-hidden border border-brand-border"><img src={product.images?.[0] || '/placeholder.png'} className="w-full h-full object-cover" /></div><span className="text-xs font-black uppercase text-brand-text-primary">{product.name}</span></div></td><td className="py-4 text-[10px] font-bold text-brand-text-muted uppercase">{product.brand?.name && <span className="block text-brand-text-primary">{product.brand.name}</span>}{product.category?.name || 'Uncategorized'}</td><td className="py-4"><div><p className="whitespace-nowrap text-xs font-black italic text-brand-text-primary">{(product.variants?.filter((v: any) => v.isActive).length || 0) > 1 ? 'from ' : ''}₹{product.price}</p><p className="text-[8px] text-brand-text-muted line-through">₹{product.comparePrice}</p></div></td><td className="py-4"><span className={`whitespace-nowrap text-[10px] font-black uppercase px-2 py-1 rounded-full ${product.stock <= 5 ? 'bg-brand-error/10 text-brand-error' : 'bg-emerald-500/10 text-emerald-500'}`}>{product.stock} IN STOCK</span>{(product.variants?.filter((v: any) => v.isActive).length || 0) > 1 && <span className="block mt-1 text-[9px] font-black uppercase text-brand-text-muted">{product.variants.filter((v: any) => v.isActive).length} variants</span>}</td><td className="py-4">{product.isActive === false ? (<span className="text-[10px] font-black uppercase text-brand-text-muted">HIDDEN</span>) : (<span className="text-[10px] font-black uppercase text-emerald-500 flex items-center gap-1"><div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" /> ACTIVE</span>)}</td><td className="py-4 text-right pr-4"><button onClick={() => handleEditClick(product)} className="text-brand-text-muted hover:text-brand-accent p-2 transition-all"><FiSettings className="w-4 h-4" /></button></td></tr>))}</tbody></table></div></motion.div>)}
             {activeTab === 'categories' && (
               <motion.div 
                 key="categories" 
                 initial={{ opacity: 0, x: 20 }} 
                 animate={{ opacity: 1, x: 0 }} 
                 exit={{ opacity: 0, x: -20 }} 
-                className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-8 backdrop-blur-xl"
+                className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl"
               >
-                <div className="flex items-center justify-between mb-8">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 sm:mb-8">
                   <div>
-                    <h3 className="text-2xl font-black italic uppercase tracking-tighter">System Classification</h3>
+                    <h3 className="text-xl sm:text-2xl font-black italic uppercase tracking-tighter">System Classification</h3>
                     <p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest mt-1">Found {categories.length} Taxonomy Nodes</p>
                   </div>
                   <button 
@@ -480,12 +531,12 @@ const OwnerDashboard = () => {
                       setNewCategory({ name: '', description: '', image: '', parentId: '' });
                       setIsAddCategoryModalOpen(true);
                     }} 
-                    className="bg-brand-accent text-brand-background px-6 py-3 rounded-brand-xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all shadow-brand-lg shadow-brand-accent/20"
+                    className="w-full sm:w-auto flex-shrink-0 whitespace-nowrap bg-brand-accent text-brand-background px-6 py-3 rounded-brand-xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all shadow-brand-lg shadow-brand-accent/20"
                   >
                     <FiPlus className="inline mr-2 w-4 h-4" /> Add Category
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
                   {categories.map((cat) => (
                     <div key={cat.id} className="bg-brand-background/50 border border-brand-border rounded-brand-2xl p-6 group hover:border-brand-accent/30 transition-all flex flex-col justify-between">
                       <div>
@@ -535,12 +586,12 @@ const OwnerDashboard = () => {
               </motion.div>
             )}
             {activeTab === 'brands' && (<motion.div key="brands" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><BrandManager brands={brands} onChanged={fetchBrands} /></motion.div>)}
-            {activeTab === 'customers' && (<motion.div key="customers" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-8 backdrop-blur-xl"><div className="flex items-center justify-between mb-8"><div><h3 className="text-2xl font-black italic uppercase tracking-tighter">Customer Directory</h3><p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest mt-1">Found {customers.length} Users</p></div></div><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">{customers.map((customer) => (<div key={customer.id} className="bg-brand-background/50 border border-brand-border rounded-brand-2xl p-6 hover:border-brand-accent/30 transition-all group"><div className="flex items-center gap-4 mb-6"><div className="w-12 h-12 bg-brand-accent/10 border border-brand-accent/20 rounded-full flex items-center justify-center text-brand-accent font-black text-lg">{customer.name?.charAt(0)}</div><div><h4 className="text-sm font-black uppercase text-brand-text-primary">{customer.name}</h4><p className="text-[10px] font-black uppercase text-brand-text-muted">{customer.role || 'CUSTOMER'}</p></div></div><div className="space-y-3"><div className="flex items-center gap-3 text-brand-text-muted"><FiMail className="w-3.5 h-3.5" /> <span className="text-[10px] font-bold">{customer.email}</span></div><div className="flex items-center gap-3 text-brand-text-muted"><FiPhone className="w-3.5 h-3.5" /> <span className="text-[10px] font-bold">{customer.phone || 'N/A'}</span></div></div><div className="mt-6 pt-6 border-t border-brand-border flex justify-between items-center"><div className="flex items-center gap-2"><FiShoppingBag className="w-3.5 h-3.5 text-brand-accent" /> <span className="text-[10px] font-black uppercase">{customer._count?.orders || 0} ORDERS</span></div><button onClick={() => setSelectedCustomer(customer)} className="text-[9px] font-black uppercase tracking-widest text-brand-accent flex items-center gap-1 group-hover:gap-2 transition-all">VIEW PROFILE <FiArrowRight /></button></div></div>))}</div></motion.div>)}
+            {activeTab === 'customers' && (<motion.div key="customers" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl"><div className="flex items-center justify-between mb-8"><div><h3 className="text-xl sm:text-2xl font-black italic uppercase tracking-tighter">Customer Directory</h3><p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest mt-1">Found {customers.length} Users</p></div></div><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6">{customers.map((customer) => (<div key={customer.id} className="min-w-0 bg-brand-background/50 border border-brand-border rounded-brand-2xl p-4 sm:p-6 hover:border-brand-accent/30 transition-all group"><div className="flex items-center gap-4 mb-6"><div className="w-12 h-12 flex-shrink-0 bg-brand-accent/10 border border-brand-accent/20 rounded-full flex items-center justify-center text-brand-accent font-black text-lg">{customer.name?.charAt(0)}</div><div><h4 className="text-sm font-black uppercase text-brand-text-primary">{customer.name}</h4><p className="text-[10px] font-black uppercase text-brand-text-muted">{customer.role || 'CUSTOMER'}</p></div></div><div className="space-y-3"><div className="flex items-center gap-3 text-brand-text-muted"><FiMail className="w-3.5 h-3.5 flex-shrink-0" /> <span className="text-[10px] font-bold break-all">{customer.email}</span></div><div className="flex items-center gap-3 text-brand-text-muted"><FiPhone className="w-3.5 h-3.5" /> <span className="text-[10px] font-bold">{customer.phone || 'N/A'}</span></div></div><div className="mt-6 pt-6 border-t border-brand-border flex justify-between items-center"><div className="flex items-center gap-2"><FiShoppingBag className="w-3.5 h-3.5 text-brand-accent" /> <span className="text-[10px] font-black uppercase">{customer._count?.orders || 0} ORDERS</span></div><button onClick={() => setSelectedCustomer(customer)} className="py-2 text-[9px] font-black uppercase tracking-widest text-brand-accent flex items-center gap-1 group-hover:gap-2 transition-all">VIEW PROFILE <FiArrowRight /></button></div></div>))}</div></motion.div>)}
             {activeTab === 'orders' && (
-              <motion.div key="orders" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-8 backdrop-blur-xl">
-                <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-6">
+              <motion.div key="orders" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl">
+                <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 sm:mb-8 gap-4 sm:gap-6">
                   <div>
-                    <h3 className="text-2xl font-black italic uppercase tracking-tighter">Sales Ledger</h3>
+                    <h3 className="text-xl sm:text-2xl font-black italic uppercase tracking-tighter">Sales Ledger</h3>
                     <p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest mt-1">
                       {orders.filter(o => {
                         const matchesStatus = orderStatusFilter === 'ALL' || o.status === orderStatusFilter;
@@ -553,6 +604,17 @@ const OwnerDashboard = () => {
                   </div>
                   
                   <div className="flex flex-wrap items-center gap-3">
+                    {/* Header search is hidden on phones; mirror it here */}
+                    <div className="relative w-full sm:hidden">
+                      <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-brand-text-muted w-4 h-4" />
+                      <input
+                        type="text"
+                        placeholder="SEARCH ORDER ID / CUSTOMER..."
+                        value={globalSearch}
+                        onChange={(e) => setGlobalSearch(e.target.value)}
+                        className="w-full bg-brand-background/50 border border-brand-border rounded-brand-xl py-2.5 pl-11 pr-4 text-[10px] font-black uppercase tracking-widest focus:border-brand-accent outline-none transition-all"
+                      />
+                    </div>
                     <button 
                       onClick={fetchOrders}
                       className="flex items-center gap-2 bg-brand-accent/10 border border-brand-accent/20 rounded-brand-xl px-4 py-2 text-[10px] font-black uppercase tracking-widest text-brand-accent hover:bg-brand-accent hover:text-brand-background transition-all"
@@ -609,13 +671,13 @@ const OwnerDashboard = () => {
                       return 0;
                     })
                     .map((order) => (
-                    <div key={order.id} className="bg-brand-background/50 border border-brand-border rounded-brand-2xl p-6 hover:border-brand-accent/30 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-6 group">
-                      <div className="flex items-center gap-6">
-                        <div className="w-12 h-12 bg-brand-surface-alt rounded-brand-xl flex items-center justify-center border border-brand-border group-hover:bg-brand-accent/10 transition-colors">
+                    <div key={order.id} className="bg-brand-background/50 border border-brand-border rounded-brand-2xl p-4 sm:p-6 hover:border-brand-accent/30 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6 group">
+                      <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+                        <div className="w-12 h-12 flex-shrink-0 bg-brand-surface-alt rounded-brand-xl flex items-center justify-center border border-brand-border group-hover:bg-brand-accent/10 transition-colors">
                           <FiShoppingBag className="text-brand-text-muted group-hover:text-brand-accent transition-colors" />
                         </div>
-                        <div>
-                          <div className="flex items-center gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                             <span className="text-xs font-black uppercase text-brand-text-primary">ORDER #{order.id.slice(-8).toUpperCase()}</span>
                             <span className={cn(
                               "text-[8px] font-black uppercase px-2 py-0.5 rounded-full border",
@@ -639,13 +701,14 @@ const OwnerDashboard = () => {
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center justify-between sm:justify-end gap-8 w-full sm:w-auto">
-                        <div className="text-right">
+                      <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-8 w-full sm:w-auto">
+                        <div className="sm:text-right">
                           <p className="text-xs font-black italic text-brand-text-muted uppercase tracking-widest mb-0.5">Tactical Value</p>
                           <p className="text-lg font-black italic text-brand-accent tracking-tighter">₹{order.total?.toLocaleString()}</p>
                         </div>
                         <button 
                           onClick={() => setSelectedOrder(order)}
+                          aria-label="Open order details"
                           className="p-3 bg-brand-surface-alt border border-brand-border rounded-brand-xl hover:border-brand-accent hover:text-brand-accent transition-all"
                         >
                           <FiArrowRight />
@@ -668,7 +731,7 @@ const OwnerDashboard = () => {
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                   {/* Profile Section */}
                   <div className="lg:col-span-2 space-y-8">
-                    <div className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-8 backdrop-blur-xl">
+                    <div className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl">
                       <div className="flex items-center gap-4 mb-8">
                         <div className="p-3 bg-brand-accent/10 rounded-brand-xl text-brand-accent"><FiUsers className="w-6 h-6" /></div>
                         <div>
@@ -695,7 +758,7 @@ const OwnerDashboard = () => {
                       </form>
                     </div>
 
-                    <div className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-8 backdrop-blur-xl">
+                    <div className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl">
                       <div className="flex items-center gap-4 mb-8">
                         <div className="p-3 bg-brand-error/10 rounded-brand-xl text-brand-error"><FiShield className="w-6 h-6" /></div>
                         <div>
@@ -725,7 +788,7 @@ const OwnerDashboard = () => {
 
                   {/* Sidebar Settings */}
                   <div className="space-y-8">
-                    <div className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-8 backdrop-blur-xl">
+                    <div className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl">
                       <h3 className="text-xs font-black uppercase tracking-widest mb-6">Global Preferences</h3>
                       <div className="space-y-6">
                         <div className="flex items-center justify-between p-4 bg-brand-background/50 border border-brand-border rounded-brand-2xl">
@@ -761,7 +824,7 @@ const OwnerDashboard = () => {
                       </div>
                     </div>
 
-                    <div className="bg-brand-accent/5 border border-brand-accent/20 rounded-brand-3xl p-8 backdrop-blur-xl relative overflow-hidden group">
+                    <div className="bg-brand-accent/5 border border-brand-accent/20 rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl relative overflow-hidden group">
                       <div className="relative z-10">
                         <h4 className="text-brand-accent text-[10px] font-black uppercase tracking-widest mb-2">System Version</h4>
                         <p className="text-2xl font-black italic tracking-tighter text-brand-text-primary">v2.4.0 ALPHA</p>
@@ -789,32 +852,32 @@ const OwnerDashboard = () => {
         onSaved={() => { fetchProducts(); fetchBrands(); }}
       />
 
-      <AnimatePresence>{isAddCategoryModalOpen && (<div className="fixed inset-0 z-[100] flex items-center justify-center p-4"><motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => { setIsAddCategoryModalOpen(false); setIsEditingCategory(false); setEditingCategoryId(null); setNewCategory({ name: '', description: '', image: '', parentId: '' }); }} className="absolute inset-0 bg-brand-background/80 backdrop-blur-md" /><motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative w-full max-w-lg bg-brand-surface-alt border border-brand-border rounded-brand-3xl shadow-brand-2xl overflow-hidden"><div className="p-8 border-b border-brand-border bg-brand-background/50 flex items-center justify-between"><div><h3 className="text-xl font-black italic uppercase tracking-tighter">{isEditingCategory ? 'Taxonomy Modification' : 'Taxonomy Initialization'}</h3><p className="text-[9px] text-brand-text-muted font-black uppercase tracking-widest mt-1">{isEditingCategory ? 'Updating Classification Node' : 'Establishing New Classification Node'}</p></div><button onClick={() => { setIsAddCategoryModalOpen(false); setIsEditingCategory(false); setEditingCategoryId(null); setNewCategory({ name: '', description: '', image: '', parentId: '' }); }} className="text-brand-text-muted hover:text-brand-error transition-all"><FiX className="w-5 h-5" /></button></div><form onSubmit={handleCreateCategory} className="p-8 space-y-6"><div className="space-y-2"><label className="text-[10px] font-black uppercase tracking-widest text-brand-text-muted flex items-center gap-2"><FiType className="text-brand-accent" /> Category Name</label><input required type="text" placeholder="e.g. PERFORMANCE GEAR" className="w-full bg-brand-background border border-brand-border rounded-brand-xl px-4 py-3 text-xs font-bold focus:border-brand-accent outline-none transition-all" value={newCategory.name} onChange={(e) => setNewCategory({...newCategory, name: e.target.value})} /></div><div className="space-y-2"><label className="text-[10px] font-black uppercase tracking-widest text-brand-text-muted flex items-center gap-2"><FiLayers className="text-brand-accent" /> Parent Category</label><select className="w-full bg-brand-background border border-brand-border rounded-brand-xl px-4 py-3 text-xs font-bold focus:border-brand-accent outline-none transition-all" value={newCategory.parentId} onChange={(e) => setNewCategory({...newCategory, parentId: e.target.value})}><option value="">None (top-level, e.g. Footwear)</option>{categories.filter((c: any) => !c.parentId && c.id !== editingCategoryId).map((c: any) => (<option key={c.id} value={c.id}>{c.name}</option>))}</select><p className="text-[9px] text-brand-text-muted font-bold">Sub-category example: Footwear → Sports Shoes</p></div><div className="space-y-4"><label className="text-[10px] font-black uppercase tracking-widest text-brand-text-muted flex items-center gap-2"><FiImage className="text-brand-accent" /> Category Visual Identifier</label><div className="flex gap-2 p-1 bg-brand-background border border-brand-border rounded-brand-xl"><button type="button" onClick={() => setImageMethod('url')} className={`flex-1 py-2 rounded-brand-lg text-[10px] font-black uppercase tracking-widest transition-all ${imageMethod === 'url' ? 'bg-brand-accent text-brand-background' : 'text-brand-text-muted'}`}>URL</button><button type="button" onClick={() => setImageMethod('upload')} className={`flex-1 py-2 rounded-brand-lg text-[10px] font-black uppercase tracking-widest transition-all ${imageMethod === 'upload' ? 'bg-brand-accent text-brand-background' : 'text-brand-text-muted'}`}>UPLOAD</button></div>{imageMethod === 'url' ? (<input type="url" placeholder="https://..." className="w-full bg-brand-background border border-brand-border rounded-brand-xl px-4 py-3 text-xs font-bold focus:border-brand-accent outline-none transition-all" value={newCategory.image} onChange={(e) => setNewCategory({...newCategory, image: e.target.value})} />) : (<div className="flex items-center gap-4"><input type="file" accept="image/*" className="hidden" ref={fileInputRef} onChange={(e) => handleFileUpload(e, 'category')} /><button type="button" onClick={() => fileInputRef.current?.click()} className="w-full border-2 border-dashed border-brand-border rounded-brand-xl py-6 flex flex-col items-center justify-center text-brand-text-muted hover:border-brand-accent transition-all">{newCategory.image && newCategory.image.startsWith('data:') ? (<img src={newCategory.image} className="w-12 h-12 object-cover rounded-brand-lg mb-2" />) : (<FiUpload className="w-6 h-6 mb-2" />)}<span className="text-[8px] font-black uppercase tracking-widest">Select Image</span></button></div>)}</div><div className="space-y-2"><label className="text-[10px] font-black uppercase tracking-widest text-brand-text-muted flex items-center gap-2"><FiBookOpen className="text-brand-accent" /> Brief Protocol</label><textarea rows={3} placeholder="Describe..." className="w-full bg-brand-background border border-brand-border rounded-brand-xl px-4 py-3 text-xs font-bold focus:border-brand-accent outline-none transition-all resize-none" value={newCategory.description} onChange={(e) => setNewCategory({...newCategory, description: e.target.value})} /></div><button type="submit" className="w-full bg-brand-accent text-brand-background py-4 rounded-brand-2xl text-[10px] font-black uppercase tracking-[0.3em] hover:scale-[1.02] active:scale-[0.98] transition-all shadow-brand-lg shadow-brand-accent/20">{isEditingCategory ? 'Update Node' : 'Establish Node'}</button></form></motion.div></div>)}</AnimatePresence>
-      <AnimatePresence>{selectedCustomer && (<div className="fixed inset-0 z-[100] flex items-center justify-center p-4"><motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSelectedCustomer(null)} className="absolute inset-0 bg-brand-background/80 backdrop-blur-md" /><motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative w-full max-w-2xl bg-brand-surface-alt border border-brand-border rounded-brand-3xl shadow-brand-2xl"><div className="h-32 bg-brand-accent relative rounded-t-brand-3xl overflow-hidden"><button onClick={() => setSelectedCustomer(null)} className="absolute top-6 right-6 w-10 h-10 bg-brand-background/20 backdrop-blur-md rounded-full flex items-center justify-center text-white hover:bg-brand-background/40 transition-all"><FiX className="w-5 h-5" /></button></div><div className="px-8 pb-10 -mt-16"><div className="flex items-end gap-6 mb-8"><div className="w-32 h-32 rounded-brand-3xl bg-brand-background border-4 border-brand-surface-alt flex items-center justify-center text-brand-accent text-4xl font-black shadow-brand-lg z-10">{selectedCustomer.name?.charAt(0)}</div><div className="pb-2"><h3 className="text-3xl font-black italic uppercase tracking-tighter text-brand-text-primary">{selectedCustomer.name}</h3><div className="flex items-center gap-2 text-brand-accent"><FiShield className="w-4 h-4" /><span className="text-[10px] font-black uppercase tracking-widest italic">{selectedCustomer.role || 'VERIFIED CUSTOMER'}</span></div></div></div><div className="grid grid-cols-2 gap-8 mb-10"><div className="space-y-6"><div><label className="text-[9px] font-black uppercase tracking-widest text-brand-text-muted block mb-2">Email</label><div className="flex items-center gap-3 text-brand-text-primary"><FiMail className="w-4 h-4 text-brand-accent" /><span className="text-sm font-bold">{selectedCustomer.email}</span></div></div><div><label className="text-[9px] font-black uppercase tracking-widest text-brand-text-muted block mb-2">Phone</label><div className="flex items-center gap-3 text-brand-text-primary"><FiPhone className="w-4 h-4 text-brand-accent" /><span className="text-sm font-bold">{selectedCustomer.phone || 'N/A'}</span></div></div></div><div className="space-y-6"><div><label className="text-[9px] font-black uppercase tracking-widest text-brand-text-muted block mb-2">Joined</label><div className="flex items-center gap-3 text-brand-text-primary"><FiCalendar className="w-4 h-4 text-brand-accent" /><span className="text-sm font-bold">{new Date(selectedCustomer.createdAt).toLocaleDateString()}</span></div></div></div></div><div className="grid grid-cols-3 gap-4"><div className="bg-brand-background/50 border border-brand-border rounded-brand-2xl p-4 text-center"><p className="text-[9px] font-black uppercase text-brand-text-muted mb-1">Orders</p><p className="text-xl font-black italic text-brand-text-primary">{selectedCustomer._count?.orders || 0}</p></div><div className="bg-brand-background/50 border border-brand-border rounded-brand-2xl p-4 text-center"><p className="text-[9px] font-black uppercase text-brand-text-muted mb-1">Loyalty</p><p className="text-xl font-black italic text-brand-accent">TIER 1</p></div><div className="bg-brand-background/50 border border-brand-border rounded-brand-2xl p-4 text-center"><p className="text-[9px] font-black uppercase text-brand-text-muted mb-1">Status</p><p className="text-xl font-black italic text-emerald-500">ACTIVE</p></div></div></div></motion.div></div>)}</AnimatePresence>
+      <AnimatePresence>{isAddCategoryModalOpen && (<div className="fixed inset-0 z-[100] flex items-center justify-center p-4"><motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => { setIsAddCategoryModalOpen(false); setIsEditingCategory(false); setEditingCategoryId(null); setNewCategory({ name: '', description: '', image: '', parentId: '' }); }} className="absolute inset-0 bg-brand-background/80 backdrop-blur-md" /><motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative w-full max-w-lg max-h-[90vh] flex flex-col bg-brand-surface-alt border border-brand-border rounded-brand-3xl shadow-brand-2xl overflow-hidden"><div className="flex-shrink-0 p-5 sm:p-8 border-b border-brand-border bg-brand-background/50 flex items-center justify-between gap-4"><div className="min-w-0"><h3 className="text-lg sm:text-xl font-black italic uppercase tracking-tighter">{isEditingCategory ? 'Taxonomy Modification' : 'Taxonomy Initialization'}</h3><p className="text-[9px] text-brand-text-muted font-black uppercase tracking-widest mt-1">{isEditingCategory ? 'Updating Classification Node' : 'Establishing New Classification Node'}</p></div><button onClick={() => { setIsAddCategoryModalOpen(false); setIsEditingCategory(false); setEditingCategoryId(null); setNewCategory({ name: '', description: '', image: '', parentId: '' }); }} className="flex-shrink-0 p-2 -m-2 text-brand-text-muted hover:text-brand-error transition-all"><FiX className="w-5 h-5" /></button></div><form onSubmit={handleCreateCategory} className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-8 space-y-6"><div className="space-y-2"><label className="text-[10px] font-black uppercase tracking-widest text-brand-text-muted flex items-center gap-2"><FiType className="text-brand-accent" /> Category Name</label><input required type="text" placeholder="e.g. PERFORMANCE GEAR" className="w-full bg-brand-background border border-brand-border rounded-brand-xl px-4 py-3 text-xs font-bold focus:border-brand-accent outline-none transition-all" value={newCategory.name} onChange={(e) => setNewCategory({...newCategory, name: e.target.value})} /></div><div className="space-y-2"><label className="text-[10px] font-black uppercase tracking-widest text-brand-text-muted flex items-center gap-2"><FiLayers className="text-brand-accent" /> Parent Category</label><select className="w-full bg-brand-background border border-brand-border rounded-brand-xl px-4 py-3 text-xs font-bold focus:border-brand-accent outline-none transition-all" value={newCategory.parentId} onChange={(e) => setNewCategory({...newCategory, parentId: e.target.value})}><option value="">None (top-level, e.g. Footwear)</option>{categories.filter((c: any) => !c.parentId && c.id !== editingCategoryId).map((c: any) => (<option key={c.id} value={c.id}>{c.name}</option>))}</select><p className="text-[9px] text-brand-text-muted font-bold">Sub-category example: Footwear → Sports Shoes</p></div><div className="space-y-4"><label className="text-[10px] font-black uppercase tracking-widest text-brand-text-muted flex items-center gap-2"><FiImage className="text-brand-accent" /> Category Visual Identifier</label><div className="flex gap-2 p-1 bg-brand-background border border-brand-border rounded-brand-xl"><button type="button" onClick={() => setImageMethod('url')} className={`flex-1 py-2 rounded-brand-lg text-[10px] font-black uppercase tracking-widest transition-all ${imageMethod === 'url' ? 'bg-brand-accent text-brand-background' : 'text-brand-text-muted'}`}>URL</button><button type="button" onClick={() => setImageMethod('upload')} className={`flex-1 py-2 rounded-brand-lg text-[10px] font-black uppercase tracking-widest transition-all ${imageMethod === 'upload' ? 'bg-brand-accent text-brand-background' : 'text-brand-text-muted'}`}>UPLOAD</button></div>{imageMethod === 'url' ? (<input type="url" placeholder="https://..." className="w-full bg-brand-background border border-brand-border rounded-brand-xl px-4 py-3 text-xs font-bold focus:border-brand-accent outline-none transition-all" value={newCategory.image} onChange={(e) => setNewCategory({...newCategory, image: e.target.value})} />) : (<div className="flex items-center gap-4"><input type="file" accept="image/*" className="hidden" ref={fileInputRef} onChange={(e) => handleFileUpload(e, 'category')} /><button type="button" onClick={() => fileInputRef.current?.click()} className="w-full border-2 border-dashed border-brand-border rounded-brand-xl py-6 flex flex-col items-center justify-center text-brand-text-muted hover:border-brand-accent transition-all">{newCategory.image && newCategory.image.startsWith('data:') ? (<img src={newCategory.image} className="w-12 h-12 object-cover rounded-brand-lg mb-2" />) : (<FiUpload className="w-6 h-6 mb-2" />)}<span className="text-[8px] font-black uppercase tracking-widest">Select Image</span></button></div>)}</div><div className="space-y-2"><label className="text-[10px] font-black uppercase tracking-widest text-brand-text-muted flex items-center gap-2"><FiBookOpen className="text-brand-accent" /> Brief Protocol</label><textarea rows={3} placeholder="Describe..." className="w-full bg-brand-background border border-brand-border rounded-brand-xl px-4 py-3 text-xs font-bold focus:border-brand-accent outline-none transition-all resize-none" value={newCategory.description} onChange={(e) => setNewCategory({...newCategory, description: e.target.value})} /></div><button type="submit" className="w-full bg-brand-accent text-brand-background py-4 rounded-brand-2xl text-[10px] font-black uppercase tracking-[0.3em] hover:scale-[1.02] active:scale-[0.98] transition-all shadow-brand-lg shadow-brand-accent/20">{isEditingCategory ? 'Update Node' : 'Establish Node'}</button></form></motion.div></div>)}</AnimatePresence>
+      <AnimatePresence>{selectedCustomer && (<div className="fixed inset-0 z-[100] flex items-center justify-center p-4"><motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSelectedCustomer(null)} className="absolute inset-0 bg-brand-background/80 backdrop-blur-md" /><motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-brand-surface-alt border border-brand-border rounded-brand-3xl shadow-brand-2xl"><div className="h-24 sm:h-32 bg-brand-accent relative rounded-t-brand-3xl overflow-hidden"><button onClick={() => setSelectedCustomer(null)} className="absolute top-4 right-4 sm:top-6 sm:right-6 w-10 h-10 bg-brand-background/20 backdrop-blur-md rounded-full flex items-center justify-center text-white hover:bg-brand-background/40 transition-all"><FiX className="w-5 h-5" /></button></div><div className="px-5 sm:px-8 pb-6 sm:pb-10 -mt-12 sm:-mt-16"><div className="flex flex-col items-start sm:flex-row sm:items-end gap-3 sm:gap-6 mb-8"><div className="w-24 h-24 sm:w-32 sm:h-32 flex-shrink-0 rounded-brand-3xl bg-brand-background border-4 border-brand-surface-alt flex items-center justify-center text-brand-accent text-3xl sm:text-4xl font-black shadow-brand-lg z-10">{selectedCustomer.name?.charAt(0)}</div><div className="sm:pb-2 min-w-0"><h3 className="text-xl sm:text-3xl font-black italic uppercase tracking-tighter text-brand-text-primary break-words">{selectedCustomer.name}</h3><div className="flex items-center gap-2 text-brand-accent"><FiShield className="w-4 h-4" /><span className="text-[10px] font-black uppercase tracking-widest italic">{selectedCustomer.role || 'VERIFIED CUSTOMER'}</span></div></div></div><div className="grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-8 mb-8 sm:mb-10"><div className="space-y-6 min-w-0"><div><label className="text-[9px] font-black uppercase tracking-widest text-brand-text-muted block mb-2">Email</label><div className="flex items-center gap-3 text-brand-text-primary"><FiMail className="w-4 h-4 flex-shrink-0 text-brand-accent" /><span className="text-sm font-bold break-all">{selectedCustomer.email}</span></div></div><div><label className="text-[9px] font-black uppercase tracking-widest text-brand-text-muted block mb-2">Phone</label><div className="flex items-center gap-3 text-brand-text-primary"><FiPhone className="w-4 h-4 text-brand-accent" /><span className="text-sm font-bold">{selectedCustomer.phone || 'N/A'}</span></div></div></div><div className="space-y-6"><div><label className="text-[9px] font-black uppercase tracking-widest text-brand-text-muted block mb-2">Joined</label><div className="flex items-center gap-3 text-brand-text-primary"><FiCalendar className="w-4 h-4 text-brand-accent" /><span className="text-sm font-bold">{new Date(selectedCustomer.createdAt).toLocaleDateString()}</span></div></div></div></div><div className="grid grid-cols-3 gap-2 sm:gap-4"><div className="bg-brand-background/50 border border-brand-border rounded-brand-2xl p-3 sm:p-4 text-center"><p className="text-[9px] font-black uppercase text-brand-text-muted mb-1">Orders</p><p className="text-base sm:text-xl font-black italic text-brand-text-primary">{selectedCustomer._count?.orders || 0}</p></div><div className="bg-brand-background/50 border border-brand-border rounded-brand-2xl p-3 sm:p-4 text-center"><p className="text-[9px] font-black uppercase text-brand-text-muted mb-1">Loyalty</p><p className="text-base sm:text-xl font-black italic text-brand-accent">TIER 1</p></div><div className="bg-brand-background/50 border border-brand-border rounded-brand-2xl p-3 sm:p-4 text-center"><p className="text-[9px] font-black uppercase text-brand-text-muted mb-1">Status</p><p className="text-base sm:text-xl font-black italic text-emerald-500">ACTIVE</p></div></div></div></motion.div></div>)}</AnimatePresence>
       
       {/* Order Details Modal */}
       <AnimatePresence>
         {selectedOrder && (
           <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 sm:p-6">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSelectedOrder(null)} className="absolute inset-0 bg-brand-background/80 backdrop-blur-md" />
-            <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative w-full max-w-2xl bg-brand-surface-alt border border-brand-border rounded-brand-3xl overflow-hidden shadow-2xl">
-              <div className="p-8 border-b border-brand-border flex items-center justify-between">
-                <div>
-                  <h3 className="text-2xl font-black italic uppercase tracking-tighter">Mission Intelligence</h3>
-                  <p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest mt-1">ORDER #{selectedOrder.id.toUpperCase()}</p>
+            <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative w-full max-w-2xl max-h-[90vh] flex flex-col bg-brand-surface-alt border border-brand-border rounded-brand-3xl overflow-hidden shadow-2xl">
+              <div className="flex-shrink-0 p-5 sm:p-8 border-b border-brand-border flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <h3 className="text-lg sm:text-2xl font-black italic uppercase tracking-tighter">Mission Intelligence</h3>
+                  <p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest mt-1 break-all">ORDER #{selectedOrder.id.toUpperCase()}</p>
                 </div>
-                <button onClick={() => setSelectedOrder(null)} className="p-2 hover:bg-brand-background rounded-full transition-all text-brand-text-muted hover:text-brand-accent"><FiX className="w-5 h-5" /></button>
+                <button onClick={() => setSelectedOrder(null)} aria-label="Close" className="flex-shrink-0 p-2 hover:bg-brand-background rounded-full transition-all text-brand-text-muted hover:text-brand-accent"><FiX className="w-5 h-5" /></button>
               </div>
               
-              <div className="p-8 max-h-[60vh] overflow-y-auto space-y-8 custom-scrollbar">
+              <div className="flex-1 min-h-0 p-5 sm:p-8 sm:max-h-[60vh] overflow-y-auto space-y-6 sm:space-y-8 custom-scrollbar">
                 {/* Order Items */}
                 <div className="space-y-4">
                   <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-brand-accent">Payload Composition</h4>
                   <div className="space-y-3">
                     {selectedOrder.items?.map((item: any) => (
-                      <div key={item.id} className="flex items-center justify-between p-4 bg-brand-background/50 border border-brand-border rounded-brand-2xl group/item">
-                        <div className="flex items-center gap-4">
-                          <div className="w-12 h-12 bg-brand-surface-alt rounded-brand-lg overflow-hidden border border-brand-border">
+                      <div key={item.id} className="flex items-center justify-between gap-3 p-3 sm:p-4 bg-brand-background/50 border border-brand-border rounded-brand-2xl group/item">
+                        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                          <div className="w-12 h-12 flex-shrink-0 bg-brand-surface-alt rounded-brand-lg overflow-hidden border border-brand-border">
                             <img 
                               src={item.product?.images?.[0] || '/images/placeholder.jpg'} 
                               alt={item.product?.name}
@@ -822,8 +885,8 @@ const OwnerDashboard = () => {
                               onError={(e: any) => e.target.src = '/images/placeholder.jpg'}
                             />
                           </div>
-                          <div>
-                            <p className="text-xs font-black uppercase text-brand-text-primary">{item.product?.name || 'Unknown Product'}</p>
+                          <div className="min-w-0">
+                            <p className="text-xs font-black uppercase text-brand-text-primary break-words">{item.product?.name || 'Unknown Product'}</p>
                             {(item.variantLabel || item.sku) && (
                               <p className="text-[10px] text-brand-accent font-black mt-0.5">
                                 {item.variantLabel}{item.variantLabel && item.sku ? ' • ' : ''}{item.sku && `SKU ${item.sku}`}
@@ -832,7 +895,7 @@ const OwnerDashboard = () => {
                             <p className="text-[10px] text-brand-text-muted font-bold mt-0.5">Qty: {item.qty} • Price: ₹{item.price}</p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
                           <div className="text-right">
                             <p className="text-xs font-black italic text-brand-accent">₹{(item.price * item.qty).toLocaleString()}</p>
                           </div>
@@ -840,7 +903,7 @@ const OwnerDashboard = () => {
                             <Link 
                               to={`/product/${item.product.slug}`}
                               target="_blank"
-                              className="p-2 bg-brand-surface-alt border border-brand-border rounded-brand-lg text-brand-text-muted hover:text-brand-accent hover:border-brand-accent transition-all opacity-0 group-hover/item:opacity-100"
+                              className="p-2 bg-brand-surface-alt border border-brand-border rounded-brand-lg text-brand-text-muted hover:text-brand-accent hover:border-brand-accent transition-all lg:opacity-0 lg:group-hover/item:opacity-100"
                               title="Inspect Product Node"
                             >
                               <FiArrowRight className="w-3.5 h-3.5" />
@@ -852,7 +915,7 @@ const OwnerDashboard = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
                   {/* Shipping Info */}
                   <div className="space-y-4">
                     <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-brand-accent">Tactical Deployment</h4>
@@ -903,7 +966,7 @@ const OwnerDashboard = () => {
                     <select 
                       value={selectedOrder.status}
                       onChange={(e) => handleUpdateOrderStatus(selectedOrder.id, e.target.value)}
-                      className="flex-1 bg-brand-background border border-brand-border rounded-brand-xl px-5 py-3.5 text-[10px] font-black uppercase tracking-widest outline-none focus:border-brand-accent transition-all cursor-pointer"
+                      className="flex-1 min-w-0 bg-brand-background border border-brand-border rounded-brand-xl px-5 py-3.5 text-xs sm:text-[10px] font-black uppercase tracking-widest outline-none focus:border-brand-accent transition-all cursor-pointer"
                     >
                       <option value="PENDING">Pending Approval</option>
                       <option value="CONFIRMED">Mission Confirmed</option>
@@ -916,8 +979,8 @@ const OwnerDashboard = () => {
                 </div>
               </div>
 
-              <div className="p-8 bg-brand-background/50 border-t border-brand-border flex justify-end">
-                <button onClick={() => setSelectedOrder(null)} className="px-8 py-3.5 border border-brand-border rounded-brand-xl text-[10px] font-black uppercase tracking-[0.2em] text-brand-text-muted hover:border-brand-accent hover:text-brand-accent transition-all">Close Intelligence Report</button>
+              <div className="flex-shrink-0 p-4 sm:p-8 bg-brand-background/50 border-t border-brand-border flex justify-end">
+                <button onClick={() => setSelectedOrder(null)} className="w-full sm:w-auto px-8 py-3.5 border border-brand-border rounded-brand-xl text-[10px] font-black uppercase tracking-[0.2em] text-brand-text-muted hover:border-brand-accent hover:text-brand-accent transition-all">Close Intelligence Report</button>
               </div>
             </motion.div>
           </div>
@@ -939,24 +1002,24 @@ const OwnerDashboard = () => {
               initial={{ opacity: 0, scale: 0.95, y: 20 }} 
               animate={{ opacity: 1, scale: 1, y: 0 }} 
               exit={{ opacity: 0, scale: 0.95, y: 20 }} 
-              className="relative w-full max-w-2xl bg-brand-surface-alt border border-brand-border rounded-brand-3xl shadow-brand-2xl overflow-hidden"
+              className="relative w-full max-w-2xl max-h-[90vh] flex flex-col bg-brand-surface-alt border border-brand-border rounded-brand-3xl shadow-brand-2xl overflow-hidden"
             >
-              <div className="p-8 border-b border-brand-border bg-brand-background/50 flex items-center justify-between">
-                <div>
-                  <h3 className="text-xl font-black italic uppercase tracking-tighter">Decommissioning Protocol</h3>
+              <div className="flex-shrink-0 p-5 sm:p-8 border-b border-brand-border bg-brand-background/50 flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <h3 className="text-lg sm:text-xl font-black italic uppercase tracking-tighter">Decommissioning Protocol</h3>
                   <p className="text-[9px] text-brand-text-muted font-black uppercase tracking-widest mt-1">
                     Reassigning Products for Category: {categoryToDelete.name}
                   </p>
                 </div>
                 <button 
                   onClick={() => { setCategoryToDelete(null); setProductsToReassign([]); }} 
-                  className="text-brand-text-muted hover:text-brand-error transition-all"
+                  className="flex-shrink-0 p-2 -m-2 text-brand-text-muted hover:text-brand-error transition-all"
                 >
                   <FiX className="w-5 h-5" />
                 </button>
               </div>
               
-              <div className="p-8 max-h-[50vh] overflow-y-auto space-y-4 custom-scrollbar">
+              <div className="flex-1 min-h-0 p-5 sm:p-8 sm:max-h-[50vh] overflow-y-auto space-y-4 custom-scrollbar">
                 <p className="text-xs text-brand-text-secondary leading-relaxed">
                   Before deactivating the classification node <strong>{categoryToDelete.name}</strong>, please reassign its active product nodes to other categories individually, or set them to have no category representation.
                 </p>
@@ -1004,7 +1067,7 @@ const OwnerDashboard = () => {
                 </div>
               </div>
               
-              <div className="p-8 bg-brand-background/50 border-t border-brand-border flex flex-col sm:flex-row gap-4 justify-end">
+              <div className="flex-shrink-0 p-4 sm:p-8 bg-brand-background/50 border-t border-brand-border flex flex-col-reverse sm:flex-row gap-3 sm:gap-4 justify-end">
                 <button 
                   onClick={() => { setCategoryToDelete(null); setProductsToReassign([]); }} 
                   className="px-6 py-3 border border-brand-border rounded-brand-xl text-[10px] font-black uppercase tracking-[0.2em] text-brand-text-muted hover:border-brand-accent hover:text-brand-accent transition-all"
