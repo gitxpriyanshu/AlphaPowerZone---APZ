@@ -35,8 +35,10 @@ const Navbar: React.FC = () => {
 
   const navLinks = [
     { label: 'Shop All', path: '/shop' },
-    { label: 'Performance Gear', path: '/shop/strength' },
-    { label: 'Nutrition', path: '/shop/supplements' },
+    // Top-level category slugs (create these categories in the owner dashboard).
+    { label: 'Supplements', path: '/shop/supplements' },
+    { label: 'Footwear', path: '/shop/footwear' },
+    { label: 'Clothing', path: '/shop/clothing' },
     { label: 'Elite AI', path: '/fitness' },
     { label: 'About', path: '/about' },
   ];
