@@ -13,6 +13,29 @@ import {
   safeEqual,
 } from '../services/payment.service.js';
 import { assignInvoiceNumber } from '../services/invoice.service.js';
+import { isShiprocketConfigured, checkServiceability } from '../services/shiprocket.service.js';
+
+/**
+ * Refuse orders the courier can't deliver (and COD where COD isn't offered) before money moves.
+ * If the courier API is down we let the order through rather than lose the sale.
+ */
+const assertDeliverable = async (pincode: string, cod: boolean, weightGrams: number, total: number) => {
+  if (cod && env.COD_MAX_ORDER_VALUE && total > env.COD_MAX_ORDER_VALUE) {
+    throw new ApiError(400, `Cash on Delivery is available up to ₹${env.COD_MAX_ORDER_VALUE}. Please pay online for this order.`);
+  }
+  if (!isShiprocketConfigured()) return;
+  let result;
+  try {
+    result = await checkServiceability(pincode, { cod, weightGrams, value: total });
+  } catch (e) {
+    console.warn('[checkout] serviceability check skipped:', (e as Error).message);
+    return;
+  }
+  if (!result.serviceable && !cod) throw new ApiError(400, `Sorry, we can't deliver to PIN ${pincode} yet.`);
+  if (cod && !result.codAvailable) {
+    throw new ApiError(400, `Cash on Delivery isn't available for PIN ${pincode}. Please pay online.`);
+  }
+};
 import { notifyOrder } from '../services/notification.service.js';
 
 /**
@@ -23,7 +46,8 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
   const { cartItems, addressId } = req.body;
   const userId = req.user!.id!;
 
-  const { items, subtotal, shipping, total, notes } = await priceCart(userId, addressId, cartItems);
+  const { items, subtotal, shipping, total, notes, pincode, weightGrams } = await priceCart(userId, addressId, cartItems);
+  await assertDeliverable(pincode, false, weightGrams, total);
 
   const order = await prisma.order.create({
     data: {
@@ -110,7 +134,8 @@ export const createCODOrder = asyncHandler(async (req: Request, res: Response) =
   const { cartItems, addressId } = req.body;
   const userId = req.user!.id!;
 
-  const { items, subtotal, shipping, total, notes } = await priceCart(userId, addressId, cartItems);
+  const { items, subtotal, shipping, total, notes, pincode, weightGrams } = await priceCart(userId, addressId, cartItems);
+  await assertDeliverable(pincode, true, weightGrams, total);
 
   const order = await prisma.$transaction(async (tx) => {
     const failed = await decrementStock(tx, items);

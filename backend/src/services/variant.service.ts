@@ -102,6 +102,7 @@ export const productInputSchema = z.object({
     .nullable()
     .transform((v) => (v ? v : null)),
   gstRate: z.coerce.number().min(0, 'GST rate must be 0 or more').max(40, 'GST rate must be 40% or less').optional().nullable(),
+  weightGrams: z.coerce.number().int('Weight must be whole grams').min(1).max(100_000).optional().nullable(),
   tags: z.array(z.string().max(40)).max(30).optional(),
   isActive: z.boolean().optional(),
   isFeatured: z.boolean().optional(),

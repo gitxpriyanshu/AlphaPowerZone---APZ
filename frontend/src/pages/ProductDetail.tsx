@@ -17,6 +17,7 @@ import { useCartStore } from '@store/cartStore';
 import { useWishlistStore } from '@store/wishlistStore';
 import toast from 'react-hot-toast';
 import { MAX_QTY_PER_ITEM } from '@store/cartStore';
+import DeliveryCheck from '@components/product/DeliveryCheck';
 import { BUSINESS } from '@constants/business';
 import { AUDIENCE_LABELS } from '@typeDefs/product';
 import {
@@ -340,6 +341,8 @@ const ProductDetail: React.FC = () => {
               </Button>
             </div>
           </div>
+
+          <DeliveryCheck weightGrams={(product as any).weightGrams} />
 
           {/* Highlights */}
           <div className="bg-brand-surface-alt p-6 rounded-brand-xl space-y-4">

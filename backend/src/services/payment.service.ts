@@ -91,6 +91,7 @@ export const priceCart = async (userId: string, addressId: string, cartItems: Ca
   }
 
   let subtotal = 0;
+  let weightGrams = 0;
   const items: PricedItem[] = [];
   for (const { product, variant, qty } of merged.values()) {
     const label = variantLabelOf(variant);
@@ -99,6 +100,7 @@ export const priceCart = async (userId: string, addressId: string, cartItems: Ca
       throw new ApiError(400, variant.stock > 0 ? `Only ${variant.stock} left in stock for ${what}` : `${what} is out of stock`);
     }
     subtotal += variant.price * qty;
+    weightGrams += qty * (product.weightGrams ?? env.DEFAULT_ITEM_WEIGHT_GRAMS);
     items.push({
       productId: product.id,
       variantId: variant.id,
@@ -116,7 +118,7 @@ export const priceCart = async (userId: string, addressId: string, cartItems: Ca
   const shipping = subtotal > FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
   const total = Math.round((subtotal + shipping) * 100) / 100;
 
-  return { items, subtotal, shipping, total, notes: undefined as string | undefined };
+  return { items, subtotal, shipping, total, notes: undefined as string | undefined, pincode: address.pincode, weightGrams };
 };
 
 type StockLine = { productId: string; variantId: string | null; qty: number };

@@ -41,9 +41,29 @@ const envSchema = z.object({
   MAIL_FROM: z.string().optional(),
   /** Where new-order alerts for the owner go (comma-separated). */
   OWNER_NOTIFY_EMAIL: z.string().optional(),
+
+  // Courier booking through Shiprocket. Shipping features are off until EMAIL/PASSWORD/PICKUP are set.
+  /** The API user's email/password (Shiprocket panel > Settings > API), not your panel login. */
+  SHIPROCKET_EMAIL: z.string().optional(),
+  SHIPROCKET_PASSWORD: z.string().optional(),
+  /** Pickup location name exactly as saved in Shiprocket (Settings > Pickup Addresses), e.g. "Primary". */
+  SHIPROCKET_PICKUP_LOCATION: z.string().optional(),
+  SHIPROCKET_PICKUP_PINCODE: z.string().regex(/^\d{6}$/).optional(),
+  /** Security token you type in Shiprocket > Settings > API > Webhooks; sent back to us as x-api-key. */
+  SHIPROCKET_WEBHOOK_TOKEN: z.string().optional(),
+  SHIPROCKET_BASE_URL: z.string().url().default('https://apiv2.shiprocket.in/v1/external'),
+  /** Used when a product has no weight set. */
+  DEFAULT_ITEM_WEIGHT_GRAMS: z.coerce.number().int().positive().default(500),
+  /** Box size in cm, "LxBxH". */
+  DEFAULT_PACKAGE_CM: z.string().regex(/^\d+(\.\d+)?x\d+(\.\d+)?x\d+(\.\d+)?$/).default('25x20x10'),
+  /** Optional cap on Cash on Delivery order value (RTO risk), in rupees. */
+  COD_MAX_ORDER_VALUE: z.coerce.number().positive().optional(),
 });
 
-const _env = envSchema.safeParse(process.env);
+// Treat empty values (e.g. `SMTP_PORT=` copied from .env.example) as not set.
+const _env = envSchema.safeParse(
+  Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== undefined && v.trim() !== ''))
+);
 
 if (!_env.success) {
   console.error('❌ Invalid environment variables:', _env.error.format());
