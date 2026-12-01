@@ -18,7 +18,7 @@ def verify_api_key(x_api_key: str = Header(None)):
 @router.post("/analyze")
 async def analyze_fitness(data: FitnessInput, api_key: str = Depends(verify_api_key)):
     # 1. Check normalized cache first (avoids API call entirely)
-    cache_key = ai_generator.get_cache_key(data.dict())
+    cache_key = ai_generator.get_cache_key(data.model_dump())
     if cache_key in ai_generator.fitness_cache:
         print(f"[Router] Cache HIT for key {cache_key[:8]}...")
         return ai_generator.fitness_cache[cache_key]
@@ -68,7 +68,6 @@ async def health_check():
     now = time.time()
     groq_rpm = len([t for t in ai_generator.groq_minute_requests if t > now - 60])
     groq_rpd = len([t for t in ai_generator.groq_daily_requests if t > now - 86400])
-    or_rpm = len([t for t in ai_generator.openrouter_minute_requests if t > now - 60])
     return {
         "status": "healthy",
         "service": "APZ Fitness AI Intelligence",
@@ -76,10 +75,7 @@ async def health_check():
         "groq_rpm_limit": ai_generator.GROQ_RPM_LIMIT,
         "groq_rpd_used": groq_rpd,
         "groq_rpd_limit": ai_generator.GROQ_RPD_LIMIT,
-        "openrouter_rpm_used": or_rpm,
-        "openrouter_rpm_limit": ai_generator.OPENROUTER_RPM_LIMIT,
         "cache_size": len(ai_generator.fitness_cache),
         "cache_max": 500,
         "groq_model": ai_generator.GROQ_MODEL,
-        "openrouter_model": ai_generator.OPENROUTER_MODEL,
     }

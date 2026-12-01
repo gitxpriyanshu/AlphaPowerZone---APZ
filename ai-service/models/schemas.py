@@ -1,21 +1,28 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Tuple, Optional
 
 class FitnessInput(BaseModel):
-    height_cm: float
-    weight_kg: float
-    age: int
-    gender: str
-    goal: str
-    workout_days_per_week: int
-    activity_level: str
-    diet_type: str
-    health_conditions: List[str] = []
-    fitness_experience: str
-    preferred_workout_type: str
-    available_equipment: List[str] = []
-    workout_time: str = "Evening"
-    workout_specific_time: str = "18:00"
+    # Bounds stop nonsense input (division by zero, negative ages) and keep
+    # free-text fields short before they go into the LLM prompt.
+    height_cm: float = Field(ge=100, le=250)
+    weight_kg: float = Field(ge=25, le=300)
+    age: int = Field(ge=13, le=100)
+    gender: str = Field(max_length=20)
+    goal: str = Field(max_length=40)
+    workout_days_per_week: int = Field(ge=1, le=7)
+    activity_level: str = Field(max_length=40)
+    diet_type: str = Field(max_length=40)
+    health_conditions: List[str] = Field(default_factory=list, max_length=15)
+    fitness_experience: str = Field(max_length=40)
+    preferred_workout_type: str = Field(max_length=40)
+    available_equipment: List[str] = Field(default_factory=list, max_length=20)
+    workout_time: str = Field(default="Evening", max_length=20)
+    workout_specific_time: str = Field(default="18:00", max_length=10)
+
+    @field_validator("health_conditions", "available_equipment")
+    @classmethod
+    def _short_items(cls, v: List[str]) -> List[str]:
+        return [str(x)[:60] for x in v]
 
 class HealthMetrics(BaseModel):
     bmi: float
