@@ -135,7 +135,7 @@ const OrderTracking: React.FC = () => {
                     <img src={item.product.images[0]} className="w-16 h-16 rounded-brand-md object-cover flex-shrink-0" />
                     <div>
                       <p className="text-sm font-bold uppercase tracking-tight">{item.product.name}</p>
-                      <p className="text-[10px] font-mono text-brand-text-muted uppercase tracking-widest">Qty: {item.qty}</p>
+                      <p className="text-[10px] font-mono text-brand-text-muted uppercase tracking-widest">{item.variantLabel ? `${item.variantLabel} | ` : ''}Qty: {item.qty}</p>
                       <p className="text-sm font-bold font-mono mt-1">₹{(item.price * item.qty).toFixed(2)}</p>
                     </div>
                   </div>

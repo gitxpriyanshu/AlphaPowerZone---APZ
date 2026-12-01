@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { cn } from '@utils/cn';
 import Button from '@components/ui/Button';
@@ -7,6 +8,7 @@ import { Product } from '@typeDefs/product';
 import { useWishlistStore } from '@store/wishlistStore';
 import { useCartStore } from '@store/cartStore';
 import toast from 'react-hot-toast';
+import { activeVariants, priceRange } from '@utils/variants';
 
 interface ProductCardProps {
   product: Product;
@@ -15,11 +17,19 @@ interface ProductCardProps {
 const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const { isInWishlist, addItem: addToWishlist, removeItem: removeFromWishlist } = useWishlistStore();
   const { addItem: addToCart } = useCartStore();
+  const navigate = useNavigate();
+  const href = `/product/${product.slug}`;
+  const variants = activeVariants(product);
+  const needsChoice = variants.length > 1;
+  const range = priceRange(product);
+  const mrp = product.comparePrice;
+  const offPercent = mrp && mrp > product.price ? Math.round(((mrp - product.price) / mrp) * 100) : 0;
   
   const inWishlist = isInWishlist(product.id);
 
   const handleWishlistToggle = (e: React.MouseEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     if (inWishlist) {
       removeFromWishlist(product.id);
       toast.success('Removed from wishlist');
@@ -31,7 +41,13 @@ const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
-    addToCart(product, 1);
+    e.stopPropagation();
+    // Products with sizes/flavours need a choice first: open the product page.
+    if (needsChoice) {
+      navigate(href);
+      return;
+    }
+    addToCart(product, 1, variants[0]);
     toast.success('Added to cart');
   };
 
@@ -43,6 +59,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       whileHover={{ y: -8 }}
       className="premium-card group h-full flex flex-col overflow-hidden bg-white"
     >
+     <Link to={href} className="flex flex-col h-full" aria-label={product.name}>
       {/* Image Wrapper */}
       <div className="relative aspect-[4/5] overflow-hidden bg-brand-surface-alt">
         <img
@@ -55,11 +72,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         <div className="absolute top-3 left-3 flex flex-col gap-2">
           {product.stock === 0 && <Badge variant="error">Sold Out</Badge>}
           {product.isFeatured && <Badge variant="primary">Elite Pick</Badge>}
-          {product.comparePrice && (
-            <Badge variant="warning">
-              {Math.round(((product.comparePrice - product.price) / product.comparePrice) * 100)}% OFF
-            </Badge>
-          )}
+          {offPercent > 0 && <Badge variant="warning">{offPercent}% OFF</Badge>}
         </div>
 
         {/* Wishlist Button */}
@@ -93,7 +106,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
             disabled={product.stock === 0}
             className="shadow-xl"
           >
-            Add to Cart
+            {needsChoice ? 'Choose Options' : 'Add to Cart'}
           </Button>
         </div>
       </div>
@@ -101,9 +114,9 @@ const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       {/* Content */}
       <div className="p-4 flex flex-col flex-grow">
         <p className="text-[10px] font-mono uppercase tracking-widest text-brand-text-muted mb-1">
-          {product.category?.name || 'Uncategorized'}
+          {product.brand?.name || product.category?.name || 'Uncategorized'}
         </p>
-        <h3 className="text-lg font-semibold font-display tracking-tight text-brand-text-primary line-clamp-1 mb-1">
+        <h3 className="text-base sm:text-lg font-semibold font-display tracking-tight text-brand-text-primary line-clamp-2 mb-1">
           {product.name}
         </h3>
         
@@ -119,22 +132,23 @@ const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
         {/* Price Display */}
         <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-xl font-black italic tracking-tighter text-brand-text-primary">
-            ₹{product.price.toLocaleString('en-IN')}
+          <span className="text-lg sm:text-xl font-black italic tracking-tighter text-brand-text-primary">
+            {range.max > range.min ? 'From ' : ''}₹{product.price.toLocaleString('en-IN')}
           </span>
-          {product.comparePrice && product.comparePrice > product.price && (
+          {offPercent > 0 && mrp && (
             <>
               <span className="text-xs text-brand-text-secondary line-through font-bold">
-                ₹{product.comparePrice.toLocaleString('en-IN')}
+                ₹{mrp.toLocaleString('en-IN')}
               </span>
               <span className="text-xs font-black text-emerald-500 italic">
-                {product.discount || Math.round(((product.comparePrice - product.price) / product.comparePrice) * 100)}% OFF
+                {offPercent}% OFF
               </span>
             </>
           )}
         </div>
         <p className="text-[8px] font-bold uppercase tracking-widest text-brand-text-muted mt-1 opacity-60">Inclusive all Taxes</p>
       </div>
+     </Link>
     </motion.div>
   );
 };

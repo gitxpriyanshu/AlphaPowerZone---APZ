@@ -6,6 +6,11 @@ const router = Router();
 
 router.get('/', optionalOwner, productController.getProducts);
 router.get('/categories', productController.getCategories);
+router.get('/facets', productController.getFacets);
+router.get('/brands', optionalOwner, productController.getBrands);
+router.post('/brands', verifyOwnerJWT, productController.createBrand);
+router.put('/brands/:id', verifyOwnerJWT, productController.updateBrand);
+router.delete('/brands/:id', verifyOwnerJWT, productController.deleteBrand);
 router.get('/:slug', optionalOwner, productController.getProductBySlug);
 router.post('/', verifyOwnerJWT, productController.createProduct);
 router.put('/reassign-products', verifyOwnerJWT, productController.reassignProducts);

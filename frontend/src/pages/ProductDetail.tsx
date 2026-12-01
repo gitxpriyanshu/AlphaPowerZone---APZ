@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
@@ -16,13 +16,20 @@ import ProductCard from '@components/product/ProductCard';
 import { useCartStore } from '@store/cartStore';
 import { useWishlistStore } from '@store/wishlistStore';
 import toast from 'react-hot-toast';
+import { MAX_QTY_PER_ITEM } from '@store/cartStore';
+import { BUSINESS } from '@constants/business';
+import { AUDIENCE_LABELS } from '@typeDefs/product';
+import {
+  activeVariants, optionFieldsOf, optionValues, findVariant, isValueAvailable, isValueValid,
+  defaultSelection, priceRange, variantLabel, OPTION_LABELS, type OptionField, type Selection,
+} from '@utils/variants';
 
 const ProductDetail: React.FC = () => {
   const { slug } = useParams();
   const navigate = useNavigate();
   const [activeImage, setActiveImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
-  const [selectedSize, setSelectedSize] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Selection>({});
   const [activeTab, setActiveTab] = useState('description');
   
   const { addItem: addToCart } = useCartStore();
@@ -46,23 +53,63 @@ const ProductDetail: React.FC = () => {
     enabled: !!product,
   });
 
+  const variants = useMemo(() => (product ? activeVariants(product) : []), [product]);
+  const optionFields = useMemo(() => optionFieldsOf(variants), [variants]);
+
+  // Reset choices when moving to another product.
+  useEffect(() => {
+    setSelection(defaultSelection(variants));
+    setQuantity(1);
+    setActiveImage(0);
+  }, [variants]);
+
   if (isLoading) return <div className="pt-32 px-6 lg:px-24"><Skeleton variant="rectangular" className="h-[600px]" /></div>;
   if (error || !product) return <div className="pt-32 text-center">Product not found</div>;
 
   const inWishlist = isInWishlist(product.id);
 
+  const selectedVariant = findVariant(variants, selection);
+  const missingOption = optionFields.find((f) => !selection[f]);
+  const range = priceRange(product);
+  const price = selectedVariant?.price ?? range.min;
+  const mrp = selectedVariant ? selectedVariant.comparePrice : product.comparePrice;
+  const stock = selectedVariant ? selectedVariant.stock : product.stock;
+  const maxQty = Math.max(1, Math.min(MAX_QTY_PER_ITEM, stock));
+  const images: string[] = selectedVariant?.images?.length ? selectedVariant.images : product.images;
+
+  const choose = (field: OptionField, value: string) => {
+    setActiveImage(0);
+    setQuantity(1);
+    setSelection((prev) => {
+      const next = { ...prev, [field]: value };
+      // Drop other choices that no longer exist with this value (e.g. colour not made in this size).
+      for (const f of optionFields) {
+        if (f !== field && next[f] && !isValueValid(variants, next, f, next[f]!)) delete next[f];
+      }
+      return next;
+    });
+  };
+
   const handleAddToCart = () => {
-    if (product.sizes?.length && !selectedSize) {
-      toast.error('Please select a size');
-      return;
+    if (missingOption) {
+      toast.error(`Please select a ${OPTION_LABELS[missingOption].toLowerCase()}`);
+      return false;
     }
-    addToCart(product, quantity, selectedSize || undefined);
+    if (variants.length && !selectedVariant) {
+      toast.error('This combination is not available');
+      return false;
+    }
+    if (stock <= 0) {
+      toast.error('This option is out of stock');
+      return false;
+    }
+    addToCart(product, quantity, selectedVariant);
     toast.success('Added to cart');
+    return true;
   };
 
   const handleBuyNow = () => {
-    handleAddToCart();
-    navigate('/checkout');
+    if (handleAddToCart()) navigate('/checkout');
   };
 
   const toggleWishlist = () => {
@@ -105,8 +152,8 @@ const ProductDetail: React.FC = () => {
           <div className="relative aspect-[4/5] bg-brand-surface-alt rounded-brand-xl overflow-hidden group">
             <AnimatePresence mode="wait">
               <motion.img
-                key={activeImage}
-                src={product.images[activeImage]}
+                key={`${selectedVariant?.id}-${activeImage}`}
+                src={images[activeImage] || images[0]}
                 alt={product.name}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -123,7 +170,7 @@ const ProductDetail: React.FC = () => {
           </div>
 
           <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar">
-            {product.images.map((img: string, i: number) => (
+            {images.length > 1 && images.map((img: string, i: number) => (
               <button
                 key={i}
                 onClick={() => setActiveImage(i)}
@@ -141,7 +188,18 @@ const ProductDetail: React.FC = () => {
         {/* Right: Product Info */}
         <div className="lg:col-span-5 space-y-8">
           <div>
-            <Badge variant="primary" className="mb-4">{product.category?.name || 'Uncategorized'}</Badge>
+            <div className="flex flex-wrap items-center gap-2 mb-4">
+              <Badge variant="primary">{product.category?.name || 'Uncategorized'}</Badge>
+              {product.audience && <Badge variant="outline">{AUDIENCE_LABELS[product.audience as keyof typeof AUDIENCE_LABELS]}</Badge>}
+            </div>
+            {product.brand && (
+              <Link
+                to={`/shop?brand=${product.brand.slug}`}
+                className="inline-block mb-2 text-xs font-black uppercase tracking-[0.2em] text-brand-accent hover:underline"
+              >
+                {product.brand.name}
+              </Link>
+            )}
             <h1 className="text-4xl md:text-5xl font-black font-display italic uppercase tracking-tighter mb-4">
               {product.name}
             </h1>
@@ -160,16 +218,16 @@ const ProductDetail: React.FC = () => {
 
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-4">
-              <span className="text-5xl font-black font-display italic tracking-tighter text-brand-text-primary">
-                ₹{product.price.toLocaleString('en-IN')}
+              <span className="text-4xl md:text-5xl font-black font-display italic tracking-tighter text-brand-text-primary">
+                {!selectedVariant && range.max > range.min ? 'From ' : ''}₹{price.toLocaleString('en-IN')}
               </span>
-              {product.comparePrice && product.comparePrice > product.price && (
+              {mrp && mrp > price && (
                 <div className="flex flex-col">
                   <span className="text-lg text-brand-text-secondary line-through font-bold">
-                    ₹{product.comparePrice.toLocaleString('en-IN')}
+                    MRP ₹{mrp.toLocaleString('en-IN')}
                   </span>
                   <span className="text-sm font-black text-emerald-500 italic">
-                    {product.discount || Math.round(((product.comparePrice - product.price) / product.comparePrice) * 100)}% OFF
+                    {Math.round(((mrp - price) / mrp) * 100)}% OFF
                   </span>
                 </div>
               )}
@@ -182,38 +240,49 @@ const ProductDetail: React.FC = () => {
             <div className="flex items-center gap-2">
               <div className={cn(
                 "w-2 h-2 rounded-full",
-                product.stock > 10 ? "bg-brand-success" : product.stock > 0 ? "bg-brand-warning animate-pulse" : "bg-brand-error"
+                stock > 10 ? "bg-brand-success" : stock > 0 ? "bg-brand-warning animate-pulse" : "bg-brand-error"
               )} />
               <span className="text-xs font-bold uppercase tracking-widest">
-                {product.stock > 10 ? "In Stock - Ready to Ship" : product.stock > 0 ? `Only ${product.stock} Left in Stock` : "Currently Out of Stock"}
+                {stock > 10 ? "In Stock - Ready to Ship" : stock > 0 ? `Only ${stock} Left in Stock` : selectedVariant ? "This option is out of stock" : "Currently Out of Stock"}
               </span>
             </div>
 
-            {/* Size Selector */}
-            {product.sizes?.length > 0 && (
-              <div className="space-y-4">
+            {/* Option selectors (size / colour / flavour / weight) */}
+            {optionFields.map((field) => (
+              <div key={field} className="space-y-3">
                 <div className="flex justify-between items-center">
-                  <span className="text-xs font-bold uppercase tracking-widest text-brand-text-muted">Select Size</span>
-                  <button className="text-[10px] uppercase tracking-widest font-black text-brand-accent underline">Size Guide</button>
+                  <span className="text-xs font-bold uppercase tracking-widest text-brand-text-muted">
+                    {OPTION_LABELS[field]}
+                    {selection[field] && <span className="text-brand-text-primary">: {selection[field]}</span>}
+                  </span>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {product.sizes.map((size: string) => (
-                    <button
-                      key={size}
-                      onClick={() => setSelectedSize(size)}
-                      className={cn(
-                        "w-12 h-12 flex items-center justify-center rounded-brand-md border-2 font-mono text-sm font-bold transition-all",
-                        selectedSize === size 
-                          ? "border-brand-accent bg-brand-accent text-white shadow-brand-md" 
-                          : "border-brand-border text-brand-text-secondary hover:border-brand-text-primary"
-                      )}
-                    >
-                      {size}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={OPTION_LABELS[field]}>
+                  {optionValues(variants, field).map((value) => {
+                    const selected = selection[field] === value;
+                    const available = isValueAvailable(variants, selection, field, value);
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => choose(field, value)}
+                        title={available ? value : `${value} - out of stock`}
+                        className={cn(
+                          "min-w-12 h-12 px-4 flex items-center justify-center rounded-brand-md border-2 font-mono text-sm font-bold transition-all",
+                          selected
+                            ? "border-brand-accent bg-brand-accent text-white shadow-brand-md"
+                            : "border-brand-border text-brand-text-secondary hover:border-brand-text-primary",
+                          !available && "opacity-40 line-through"
+                        )}
+                      >
+                        {value}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            )}
+            ))}
 
             {/* Quantity */}
             <div className="space-y-4">
@@ -228,7 +297,8 @@ const ProductDetail: React.FC = () => {
                   </button>
                   <span className="w-12 text-center font-bold font-mono">{quantity}</span>
                   <button 
-                    onClick={() => setQuantity(q => q + 1)}
+                    onClick={() => setQuantity(q => Math.min(maxQty, q + 1))}
+                    disabled={quantity >= maxQty}
                     className="p-3 hover:bg-brand-surface-alt transition-colors"
                   >
                     <Plus size={16} />
@@ -254,7 +324,7 @@ const ProductDetail: React.FC = () => {
                 size="xl" 
                 fullWidth 
                 className="group"
-                disabled={product.stock === 0}
+                disabled={product.stock === 0 || (!!selectedVariant && stock <= 0)}
               >
                 <ShoppingCart className="mr-2 w-5 h-5" />
                 Add to Cart
@@ -264,7 +334,7 @@ const ProductDetail: React.FC = () => {
                 variant="secondary" 
                 size="xl" 
                 fullWidth
-                disabled={product.stock === 0}
+                disabled={product.stock === 0 || (!!selectedVariant && stock <= 0)}
               >
                 Buy Now
               </Button>
@@ -275,15 +345,19 @@ const ProductDetail: React.FC = () => {
           <div className="bg-brand-surface-alt p-6 rounded-brand-xl space-y-4">
             <div className="flex items-center gap-3 text-sm font-bold">
               <ShieldCheck className="text-brand-accent" size={20} />
-              <span>2 Year Warranty on Performance Gear</span>
+              <span>100% genuine products, sourced from authorised distributors</span>
             </div>
             <div className="flex items-center gap-3 text-sm font-bold">
               <Truck className="text-brand-accent" size={20} />
-              <span>Free Express Delivery over ₹999</span>
+              <span>Free delivery on orders over ₹{BUSINESS.policy.freeShippingAbove}</span>
             </div>
             <div className="flex items-center gap-3 text-sm font-bold">
               <RefreshCw className="text-brand-accent" size={20} />
-              <span>30-Day Hassle-Free Returns</span>
+              <span>
+                <Link to="/returns" className="underline underline-offset-4">
+                  {BUSINESS.policy.returnWindowDays}-day returns on shoes &amp; clothing
+                </Link>
+              </span>
             </div>
           </div>
         </div>
@@ -331,10 +405,28 @@ const ProductDetail: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6"
             >
+              {selectedVariant?.sku && (
+                <div className="flex justify-between items-center py-3 border-b border-brand-border">
+                  <span className="text-xs font-bold uppercase tracking-widest text-brand-text-muted">SKU</span>
+                  <span className="text-sm font-bold font-mono">{selectedVariant.sku}</span>
+                </div>
+              )}
+              {product.brand && (
+                <div className="flex justify-between items-center py-3 border-b border-brand-border">
+                  <span className="text-xs font-bold uppercase tracking-widest text-brand-text-muted">Brand</span>
+                  <span className="text-sm font-bold">{product.brand.name}</span>
+                </div>
+              )}
+              {selectedVariant && variantLabel(selectedVariant) && (
+                <div className="flex justify-between items-center py-3 border-b border-brand-border">
+                  <span className="text-xs font-bold uppercase tracking-widest text-brand-text-muted">Selected</span>
+                  <span className="text-sm font-bold">{variantLabel(selectedVariant)}</span>
+                </div>
+              )}
               {Object.entries(product.specs || {}).map(([key, val]: any) => (
                 <div key={key} className="flex justify-between items-center py-3 border-b border-brand-border">
                   <span className="text-xs font-bold uppercase tracking-widest text-brand-text-muted">{key}</span>
-                  <span className="text-sm font-bold">{val}</span>
+                  <span className="text-sm font-bold text-right">{val}</span>
                 </div>
               ))}
             </motion.div>

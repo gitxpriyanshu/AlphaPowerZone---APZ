@@ -4,27 +4,37 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
 
+import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import { productService } from '../services/product.service.js';
+import { productInputSchema, parseVariantsFromBody, saveVariants } from '../services/variant.service.js';
 import { stripProductCost } from '../utils/sanitize.js';
 
-/**
- * Get all products with advanced filtering and search
- */
 const toSlug = (name: string) =>
-  String(name).trim().toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]+/g, '').replace(/-+/g, '-');
+  String(name).trim().toLowerCase().replace(/&/g, ' and ').replace(/\s+/g, '-').replace(/[^\w-]+/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
 
-/** Validate admin price/stock input so a typo can't create a NaN or negative price. */
-const parsePricing = (body: any) => {
-  const mrp = Number(body.mrp);
-  const discount = Number(body.discount ?? 0);
-  const stock = Number(body.stock ?? 0);
-  const wholesalePrice = Number(body.wholesalePrice ?? 0);
-  if (!Number.isFinite(mrp) || mrp <= 0) throw new ApiError(400, 'MRP must be a positive number');
-  if (!Number.isInteger(discount) || discount < 0 || discount > 95) throw new ApiError(400, 'Discount must be a whole number between 0 and 95');
-  if (!Number.isInteger(stock) || stock < 0) throw new ApiError(400, 'Stock must be a whole number, 0 or more');
-  if (!Number.isFinite(wholesalePrice) || wholesalePrice < 0) throw new ApiError(400, 'Wholesale price must be 0 or more');
-  const sellingPrice = Math.round(mrp * (1 - discount / 100) * 100) / 100;
-  return { mrp, discount, stock, wholesalePrice, sellingPrice };
+const uniqueSlug = async (base: string, exists: (slug: string) => Promise<boolean>) => {
+  const slug = toSlug(base) || 'item';
+  return (await exists(slug)) ? `${slug}-${Date.now().toString(36)}` : slug;
+};
+
+const parseProductBody = (body: any) => {
+  const parsed = productInputSchema.safeParse(body);
+  if (!parsed.success) throw new ApiError(400, parsed.error.issues[0]?.message || 'Invalid product details');
+  return parsed.data;
+};
+
+/** Customer-facing product: active variants only, no cost prices. */
+const publicProduct = (product: any) =>
+  stripProductCost({
+    ...product,
+    variants: (product.variants || []).filter((v: any) => v.isActive),
+  });
+
+const productInclude = {
+  category: true,
+  brand: true,
+  variants: { orderBy: { position: 'asc' as const } },
 };
 
 export const getProducts = asyncHandler(async (req: Request, res: Response) => {
@@ -43,7 +53,7 @@ export const getProductBySlug = asyncHandler(async (req: Request, res: Response)
   const product = await prisma.product.findUnique({
     where: { slug: slug as string },
     include: {
-      category: true,
+      ...productInclude,
       reviews: {
         include: {
           user: {
@@ -59,94 +69,185 @@ export const getProductBySlug = asyncHandler(async (req: Request, res: Response)
   }
 
   return res.status(200).json(
-    new ApiResponse(200, req.owner ? product : stripProductCost(product), 'Product fetched successfully')
+    new ApiResponse(200, req.owner ? product : publicProduct(product), 'Product fetched successfully')
   );
 });
 
 export const getCategories = asyncHandler(async (req: Request, res: Response) => {
-  const categories = await prisma.category.findMany();
+  const categories = await prisma.category.findMany({ orderBy: { name: 'asc' } });
   return res.status(200).json(
     new ApiResponse(200, categories, 'Categories fetched successfully')
   );
 });
 
+/**
+ * POST /products (owner). Body: product fields + `variants: [{ size, color, flavor, weight, mrp, price|discount, wholesalePrice, stock, sku, images }]`.
+ * Older clients may send a single mrp/discount/stock/sku instead of `variants`.
+ */
 export const createProduct = asyncHandler(async (req: Request, res: Response) => {
-  const { name, description, mrp, discount, stock, categoryId, images, sku } = req.body;
-  const pricing = parsePricing(req.body);
+  const input = parseProductBody(req.body);
+  const variants = parseVariantsFromBody(req.body);
+  const slug = await uniqueSlug(input.name, async (s) => !!(await prisma.product.findUnique({ where: { slug: s } })));
+  const first = variants[0];
 
-  if (!name || !String(name).trim()) throw new ApiError(400, 'Product name is required');
-
-  // Unique slug: same product name from two brands/sizes must not collide.
-  let slug = toSlug(name);
-  if (await prisma.product.findUnique({ where: { slug } })) {
-    slug = `${slug}-${Date.now().toString(36)}`;
-  }
-  const sellingPrice = pricing.sellingPrice;
-
-  const product = await prisma.product.create({
-    data: {
-      name,
-      slug,
-      description,
-      price: sellingPrice,
-      comparePrice: pricing.mrp,
-      discount: pricing.discount,
-      stock: pricing.stock,
-      categoryId: categoryId || null,
-      images,
-      sku: sku || null,
-      wholesalePrice: pricing.wholesalePrice,
-    }
+  const product = await prisma.$transaction(async (tx) => {
+    const created = await tx.product.create({
+      data: {
+        name: input.name,
+        slug,
+        description: input.description,
+        categoryId: input.categoryId,
+        brandId: input.brandId,
+        audience: input.audience ?? null,
+        specs: input.specs ?? undefined,
+        images: input.images,
+        tags: input.tags ?? [],
+        isActive: input.isActive ?? true,
+        isFeatured: input.isFeatured ?? false,
+        // Summary fields; recomputed from variants by saveVariants.
+        price: first.price,
+        comparePrice: first.mrp,
+        stock: 0,
+      },
+    });
+    await saveVariants(tx, created.id, variants);
+    return tx.product.findUnique({ where: { id: created.id }, include: productInclude });
   });
 
-  return res.status(201).json(
-    new ApiResponse(201, product, 'Product created successfully')
-  );
+  return res.status(201).json(new ApiResponse(201, product, 'Product created successfully'));
 });
 
+/** PUT /products/:id (owner). Same body as create; variants missing from the list are retired. */
 export const updateProduct = asyncHandler(async (req: Request, res: Response) => {
-  const { id } = req.params;
-  const { name, description, mrp, discount, stock, categoryId, images, sku, wholesalePrice } = req.body;
-  
-  const pricing = parsePricing(req.body);
-  const sellingPrice = pricing.sellingPrice;
-  const sanitizedCategoryId = categoryId && categoryId !== '' ? categoryId : null;
+  const id = req.params.id as string;
+  const existing = await prisma.product.findUnique({ where: { id } });
+  if (!existing) throw new ApiError(404, 'Product not found');
 
-  const product = await prisma.product.update({
-    where: { id: id as string },
-    data: {
-      name,
-      description,
-      price: sellingPrice,
-      comparePrice: pricing.mrp,
-      discount: pricing.discount,
-      stock: pricing.stock,
-      category: sanitizedCategoryId
-        ? { connect: { id: sanitizedCategoryId } }
-        : { disconnect: true },
-      images,
-      sku: sku || null,
-      wholesalePrice: pricing.wholesalePrice,
-    },
-    include: { category: true }
+  const input = parseProductBody(req.body);
+  const variants = parseVariantsFromBody(req.body);
+  const has = (field: string) => Object.prototype.hasOwnProperty.call(req.body ?? {}, field);
+
+  const product = await prisma.$transaction(async (tx) => {
+    await tx.product.update({
+      where: { id },
+      data: {
+        // Only fields present in the request are changed, so a partial update can't wipe brand/category.
+        name: input.name,
+        ...(has('description') && { description: input.description }),
+        ...(has('categoryId') && {
+          category: input.categoryId ? { connect: { id: input.categoryId } } : { disconnect: true },
+        }),
+        ...(has('brandId') && {
+          brand: input.brandId ? { connect: { id: input.brandId } } : { disconnect: true },
+        }),
+        ...(has('audience') && { audience: input.audience ?? null }),
+        ...(has('specs') && { specs: input.specs ?? Prisma.DbNull }),
+        ...(req.body.images !== undefined && { images: input.images }),
+        ...(input.tags !== undefined && { tags: input.tags }),
+        ...(input.isActive !== undefined && { isActive: input.isActive }),
+        ...(input.isFeatured !== undefined && { isFeatured: input.isFeatured }),
+      },
+    });
+    await saveVariants(tx, id, variants);
+    return tx.product.findUnique({ where: { id }, include: productInclude });
   });
 
-  return res.status(200).json(
-    new ApiResponse(200, product, 'Product updated successfully')
-  );
+  return res.status(200).json(new ApiResponse(200, product, 'Product updated successfully'));
 });
+
+/** GET /products/facets?category=slug — options available for the shop filters. */
+export const getFacets = asyncHandler(async (req: Request, res: Response) => {
+  const facets = await productService.getFacets(req.query as any);
+  return res.status(200).json(new ApiResponse(200, facets, 'Filters fetched successfully'));
+});
+
+/* ----------------------------- Brands ----------------------------- */
+
+export const getBrands = asyncHandler(async (req: Request, res: Response) => {
+  const brands = await prisma.brand.findMany({
+    where: req.owner ? {} : { isActive: true },
+    orderBy: { name: 'asc' },
+    include: { _count: { select: { products: true } } },
+  });
+  return res.status(200).json(new ApiResponse(200, brands, 'Brands fetched successfully'));
+});
+
+const brandSchema = z.object({
+  name: z.string().trim().min(1, 'Brand name is required').max(80),
+  logo: z.string().max(2000).optional().nullable(),
+  description: z.string().max(1000).optional().nullable(),
+  isActive: z.boolean().optional(),
+});
+
+export const createBrand = asyncHandler(async (req: Request, res: Response) => {
+  const parsed = brandSchema.safeParse(req.body);
+  if (!parsed.success) throw new ApiError(400, parsed.error.issues[0]?.message || 'Invalid brand');
+  const { name, logo, description, isActive } = parsed.data;
+  if (await prisma.brand.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } })) {
+    throw new ApiError(409, `Brand "${name}" already exists`);
+  }
+  const slug = await uniqueSlug(name, async (s) => !!(await prisma.brand.findUnique({ where: { slug: s } })));
+  const brand = await prisma.brand.create({ data: { name, slug, logo, description, isActive: isActive ?? true } });
+  return res.status(201).json(new ApiResponse(201, brand, 'Brand created successfully'));
+});
+
+export const updateBrand = asyncHandler(async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  const parsed = brandSchema.partial().safeParse(req.body);
+  if (!parsed.success) throw new ApiError(400, parsed.error.issues[0]?.message || 'Invalid brand');
+  const existing = await prisma.brand.findUnique({ where: { id } });
+  if (!existing) throw new ApiError(404, 'Brand not found');
+  const { name, logo, description, isActive } = parsed.data;
+  const brand = await prisma.brand.update({
+    where: { id },
+    data: {
+      ...(name && name !== existing.name && { name }),
+      ...(logo !== undefined && { logo }),
+      ...(description !== undefined && { description }),
+      ...(isActive !== undefined && { isActive }),
+    },
+  });
+  return res.status(200).json(new ApiResponse(200, brand, 'Brand updated successfully'));
+});
+
+/** Products of a deleted brand are kept and become "no brand". */
+export const deleteBrand = asyncHandler(async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  const existing = await prisma.brand.findUnique({ where: { id } });
+  if (!existing) throw new ApiError(404, 'Brand not found');
+  await prisma.brand.delete({ where: { id } });
+  return res.status(200).json(new ApiResponse(200, {}, 'Brand deleted successfully'));
+});
+
+/* ---------------------------- Categories ---------------------------- */
+
+/** A category's parent must exist, not be itself, and be a top-level category (two levels max). */
+const checkParent = async (parentId: string | null | undefined, selfId?: string) => {
+  if (!parentId) return null;
+  if (parentId === selfId) throw new ApiError(400, 'A category cannot be its own parent');
+  const parent = await prisma.category.findUnique({ where: { id: parentId } });
+  if (!parent) throw new ApiError(404, 'Parent category not found');
+  if (parent.parentId) throw new ApiError(400, 'Choose a top-level category as the parent (two levels max)');
+  if (selfId && (await prisma.category.count({ where: { parentId: selfId } })) > 0) {
+    throw new ApiError(400, 'This category has sub-categories, so it must stay top-level');
+  }
+  return parentId;
+};
 
 export const createCategory = asyncHandler(async (req: Request, res: Response) => {
   const { name, description, image } = req.body;
-  
-  const slug = name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '');
-  
+  if (!name || !String(name).trim()) throw new ApiError(400, 'Category name is required');
+  const parentId = await checkParent(req.body.parentId);
+
+  const slug = await uniqueSlug(name, async (s) => !!(await prisma.category.findUnique({ where: { slug: s } })));
+
   const category = await prisma.category.create({
     data: {
-      name,
+      name: String(name).trim(),
       slug,
       description,
-      image
+      image,
+      parentId,
     }
   });
 
@@ -169,6 +270,7 @@ export const updateCategory = asyncHandler(async (req: Request, res: Response) =
     : (name ? name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '') : existing.slug);
 
   const finalName = (existing.slug === 'uncategorized') ? 'Uncategorized' : name;
+  const parentId = req.body.parentId === undefined ? undefined : await checkParent(req.body.parentId, id);
 
   const category = await prisma.category.update({
     where: { id },
@@ -176,6 +278,7 @@ export const updateCategory = asyncHandler(async (req: Request, res: Response) =
       ...(finalName && { name: finalName, slug }),
       ...(description !== undefined && { description }),
       ...(image !== undefined && { image }),
+      ...(parentId !== undefined && { parentId }),
     }
   });
 

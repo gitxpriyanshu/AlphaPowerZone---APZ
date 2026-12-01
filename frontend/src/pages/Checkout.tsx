@@ -9,6 +9,8 @@ import { useCartStore } from '@store/cartStore';
 import { useAuthStore } from '@store/authStore';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { formatDeliveryEstimate } from '@utils/format';
+import { linePrice, variantLabel } from '@utils/variants';
+import { BUSINESS } from '@constants/business';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import axiosInstance from '@config/axiosInstance';
 import { cn } from '@utils/cn';
@@ -34,13 +36,12 @@ const Checkout: React.FC = () => {
   const [newAddress, setNewAddress] = useState({ name: '', phone: '', line1: '', line2: '', pincode: '', city: '', state: '', isDefault: false });
 
   const subtotal = getTotal();
-  const shipping = subtotal > 999 ? 0 : 50;
+  const shipping = subtotal > BUSINESS.policy.freeShippingAbove ? 0 : BUSINESS.policy.shippingFee;
   const total = subtotal + shipping;
   const totalDiscount = items.reduce((acc, item) => {
-    if (item.product.comparePrice && item.product.comparePrice > item.product.price) {
-      return acc + (item.product.comparePrice - item.product.price) * item.quantity;
-    }
-    return acc;
+    const mrp = item.variant ? item.variant.comparePrice : item.product.comparePrice;
+    const price = linePrice(item);
+    return mrp && mrp > price ? acc + (mrp - price) * item.quantity : acc;
   }, 0);
 
   // Fetch Addresses
@@ -100,7 +101,7 @@ const Checkout: React.FC = () => {
         setOrderConfirmedData({ 
           id: data.orderId, 
           total, 
-          items: items.map(i => ({ ...i, qty: i.quantity, price: i.product.price })) 
+          items: items.map(i => ({ ...i, qty: i.quantity, price: linePrice(i), label: variantLabel(i.variant) }))
         });
         setStep(3);
         clearCart();
@@ -121,8 +122,8 @@ const Checkout: React.FC = () => {
     const orderData = {
       cartItems: items.map(i => ({
         productId: i.product.id,
-        qty: i.quantity,
-        size: i.selectedSize
+        variantId: i.variant?.id,
+        qty: i.quantity
       })),
       addressId: selectedAddressId
     };
@@ -131,7 +132,7 @@ const Checkout: React.FC = () => {
       const phone = addresses?.find((a: any) => a.id === selectedAddressId)?.phone;
       // Show the same in-page confirmation as COD. Clearing the cart before step 3 is set
       // used to trip the empty-cart redirect below and send paid customers to /shop.
-      const paidSnapshot = { total, items: items.map(i => ({ ...i, qty: i.quantity, price: i.product.price })) };
+      const paidSnapshot = { total, items: items.map(i => ({ ...i, qty: i.quantity, price: linePrice(i), label: variantLabel(i.variant) }))};
       await openRazorpay(orderData, phone, (orderId) => {
         setOrderConfirmedData({ id: orderId, ...paidSnapshot });
         setStep(3);
@@ -400,8 +401,8 @@ const Checkout: React.FC = () => {
                     
                     <div className="space-y-4">
                       {orderConfirmedData.items?.map((item: any, index: number) => (
-                        <div key={item.product?.id || index} className="flex justify-between text-sm">
-                          <span className="text-brand-text-secondary">{item.product.name} x {item.qty}</span>
+                        <div key={`${item.product?.id}-${item.variant?.id ?? index}`} className="flex justify-between text-sm">
+                          <span className="text-brand-text-secondary">{item.product.name}{item.label ? ` (${item.label})` : ''} x {item.qty}</span>
                           <span className="font-mono font-bold">₹{(item.price * item.qty).toFixed(2)}</span>
                         </div>
                       ))}
@@ -429,13 +430,13 @@ const Checkout: React.FC = () => {
                 
                 <div className="space-y-4 mb-6 max-h-60 overflow-y-auto no-scrollbar">
                   {items.map((item) => (
-                    <div key={`${item.product.id}-${item.selectedSize}`} className="flex gap-4">
+                    <div key={`${item.product.id}-${item.variant?.id ?? ''}`} className="flex gap-4">
                       <img src={item.product.images[0]} className="w-12 h-12 rounded-brand-md object-cover" />
                       <div className="flex-grow">
                         <p className="text-xs font-bold uppercase tracking-tight line-clamp-1">{item.product.name}</p>
-                        <p className="text-[10px] font-mono text-brand-text-muted">Qty: {item.quantity} | {item.selectedSize}</p>
+                        <p className="text-[10px] font-mono text-brand-text-muted">Qty: {item.quantity}{item.variant && variantLabel(item.variant) ? ` | ${variantLabel(item.variant)}` : ''}</p>
                       </div>
-                      <span className="text-xs font-bold font-mono">₹{(item.product.price * item.quantity).toFixed(2)}</span>
+                      <span className="text-xs font-bold font-mono">₹{(linePrice(item) * item.quantity).toLocaleString('en-IN')}</span>
                     </div>
                   ))}
                 </div>

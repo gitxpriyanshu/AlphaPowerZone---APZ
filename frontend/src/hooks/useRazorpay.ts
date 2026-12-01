@@ -12,7 +12,7 @@ interface RazorpayResponse {
 }
 
 interface PaymentOptions {
-  cartItems: { productId: string; qty: number; variant?: string }[];
+  cartItems: { productId: string; variantId?: string; qty: number }[];
   addressId: string;
 }
 

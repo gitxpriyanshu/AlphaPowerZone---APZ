@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
 import { ShoppingBag, Trash2, Plus, Minus, ArrowLeft, ShieldCheck, Truck, ChevronRight } from 'lucide-react';
 import { useCartStore } from '@store/cartStore';
+import { linePrice, variantLabel } from '@utils/variants';
 import { useUIStore } from '@store/uiStore';
 import { useAuthStore } from '@store/authStore';
 import Button from '@components/ui/Button';
@@ -104,16 +105,16 @@ const Cart: React.FC = () => {
                 <AnimatePresence>
                   {items.map((item, index) => (
                     <motion.div
-                      key={`${item.product.id}-${item.selectedSize}-${item.selectedColor}`}
+                      key={`${item.product.id}-${item.variant?.id ?? ''}`}
                       layout
                       initial={{ opacity: 0, x: -20 }}
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, x: 20, height: 0 }}
                       transition={{ delay: index * 0.05 }}
-                      className="premium-card flex items-center gap-6 p-6 group"
+                      className="premium-card flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-3 sm:gap-6 p-4 sm:p-6 group"
                     >
                       {/* Product Image */}
-                      <div className="w-28 h-28 flex-shrink-0 rounded-brand-lg overflow-hidden bg-brand-surface-alt">
+                      <div className="w-20 h-20 sm:w-28 sm:h-28 flex-shrink-0 rounded-brand-lg overflow-hidden bg-brand-surface-alt">
                         <img
                           src={item.product.images?.[0] || '/images/placeholder.jpg'}
                           alt={item.product.name}
@@ -122,40 +123,46 @@ const Cart: React.FC = () => {
                       </div>
 
                       {/* Product Info */}
-                      <div className="flex-1 min-w-0">
-                        <p className="text-[9px] font-mono uppercase tracking-widest text-brand-text-muted mb-1">
-                          {item.product.category?.name || 'Gear'}
-                          {item.selectedSize && ` • Size: ${item.selectedSize}`}
+                      <div className="flex-1 min-w-0 basis-[calc(100%-6rem)] sm:basis-auto">
+                        <p className="text-[9px] font-mono uppercase tracking-widest text-brand-text-muted mb-1 truncate">
+                          {item.product.brand?.name || item.product.category?.name || 'Gear'}
                         </p>
-                        <h3 className="text-lg font-bold font-display tracking-tight text-brand-text-primary truncate">
+                        <h3 className="text-base sm:text-lg font-bold font-display tracking-tight text-brand-text-primary line-clamp-2">
                           {item.product.name}
                         </h3>
-                        <div className="flex items-center gap-2 mt-1">
+                        {item.variant && variantLabel(item.variant) && (
+                          <p className="text-xs font-bold text-brand-text-secondary mt-0.5">{variantLabel(item.variant)}</p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2 mt-1">
                           <span className="text-lg font-black italic tracking-tighter text-brand-text-primary">
-                            ₹{item.product.price.toLocaleString('en-IN')}
+                            ₹{linePrice(item).toLocaleString('en-IN')}
                           </span>
-                          {item.product.comparePrice && item.product.comparePrice > item.product.price && (
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs text-brand-text-secondary line-through font-bold">
-                                ₹{item.product.comparePrice.toLocaleString('en-IN')}
-                              </span>
-                              <span className="text-[10px] font-black text-emerald-500 bg-emerald-500/10 px-1.5 py-0.5 rounded uppercase">
-                                {Math.round(((item.product.comparePrice - item.product.price) / item.product.comparePrice) * 100)}% OFF
-                              </span>
-                            </div>
-                          )}
+                          {(() => {
+                            const mrp = item.variant ? item.variant.comparePrice : item.product.comparePrice;
+                            const price = linePrice(item);
+                            return mrp && mrp > price ? (
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs text-brand-text-secondary line-through font-bold">
+                                  ₹{mrp.toLocaleString('en-IN')}
+                                </span>
+                                <span className="text-[10px] font-black text-emerald-500 bg-emerald-500/10 px-1.5 py-0.5 rounded uppercase">
+                                  {Math.round(((mrp - price) / mrp) * 100)}% OFF
+                                </span>
+                              </div>
+                            ) : null;
+                          })()}
                         </div>
                       </div>
 
                       {/* Quantity Controls */}
-                      <div className="flex items-center gap-1 bg-brand-surface-alt rounded-brand-md border border-brand-border">
+                      <div className="flex items-center gap-1 bg-brand-surface-alt rounded-brand-md border border-brand-border ml-24 sm:ml-0">
                         <button
                           onClick={() => {
                             if (item.quantity <= 1) {
-                              removeItem(item.product.id, item.selectedSize, item.selectedColor);
+                              removeItem(item.product.id, item.variant?.id);
                               toast.success('Item removed');
                             } else {
-                              updateQty(item.product.id, item.quantity - 1, item.selectedSize, item.selectedColor);
+                              updateQty(item.product.id, item.quantity - 1, item.variant?.id);
                             }
                           }}
                           className="p-2 text-brand-text-muted hover:text-brand-accent transition-colors"
@@ -164,7 +171,7 @@ const Cart: React.FC = () => {
                         </button>
                         <span className="w-8 text-center text-sm font-black">{item.quantity}</span>
                         <button
-                          onClick={() => updateQty(item.product.id, item.quantity + 1, item.selectedSize, item.selectedColor)}
+                          onClick={() => updateQty(item.product.id, item.quantity + 1, item.variant?.id)}
                           className="p-2 text-brand-text-muted hover:text-brand-accent transition-colors"
                         >
                           <Plus size={14} />
@@ -175,17 +182,17 @@ const Cart: React.FC = () => {
                       <div className="text-right hidden sm:block">
                         <p className="text-xs text-brand-text-muted uppercase tracking-widest mb-1">Total</p>
                         <p className="text-lg font-black italic tracking-tighter">
-                          ₹{(item.product.price * item.quantity).toLocaleString('en-IN')}
+                          ₹{(linePrice(item) * item.quantity).toLocaleString('en-IN')}
                         </p>
                       </div>
 
                       {/* Remove */}
                       <button
                         onClick={() => {
-                          removeItem(item.product.id, item.selectedSize, item.selectedColor);
+                          removeItem(item.product.id, item.variant?.id);
                           toast.success('Item removed from cart');
                         }}
-                        className="p-2 text-brand-text-muted hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
+                        className="p-2 ml-auto sm:ml-0 text-brand-text-muted hover:text-red-500 transition-colors lg:opacity-0 lg:group-hover:opacity-100"
                       >
                         <Trash2 size={16} />
                       </button>

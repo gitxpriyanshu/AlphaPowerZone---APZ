@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Plus, Minus, Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useCartStore } from '@store/cartStore';
+import { linePrice, variantLabel } from '@utils/variants';
 import { cn } from '@utils/cn';
 import Button from '@components/ui/Button';
 
@@ -55,7 +56,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
             <div className="flex-grow overflow-y-auto p-6 space-y-6 custom-scrollbar">
               {items.length > 0 ? (
                 items.map((item) => (
-                  <div key={`${item.product.id}-${item.selectedSize}`} className="flex gap-4 group">
+                  <div key={`${item.product.id}-${item.variant?.id ?? ''}`} className="flex gap-4 group">
                     <div className="w-24 h-28 bg-brand-surface-alt rounded-brand-md overflow-hidden flex-shrink-0">
                       <img src={item.product.images[0]} alt={item.product.name} className="w-full h-full object-cover" />
                     </div>
@@ -65,33 +66,33 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
                           {item.product.name}
                         </h3>
                         <button 
-                          onClick={() => removeItem(item.product.id, item.selectedSize)}
+                          onClick={() => removeItem(item.product.id, item.variant?.id)}
                           className="text-brand-text-muted hover:text-brand-error transition-colors p-1"
                         >
                           <Trash2 size={14} />
                         </button>
                       </div>
                       <p className="text-[10px] font-mono uppercase text-brand-text-muted mb-2">
-                        {item.product.category?.name} {item.selectedSize && `| Size: ${item.selectedSize}`}
+                        {item.product.brand?.name || item.product.category?.name}{item.variant && variantLabel(item.variant) && ` | ${variantLabel(item.variant)}`}
                       </p>
                       
                       <div className="mt-auto flex items-center justify-between">
                         <div className="flex items-center border border-brand-border rounded-brand-sm">
                           <button 
-                            onClick={() => updateQty(item.product.id, Math.max(1, item.quantity - 1), item.selectedSize)}
+                            onClick={() => updateQty(item.product.id, Math.max(1, item.quantity - 1), item.variant?.id)}
                             className="p-1 hover:bg-brand-surface-alt transition-colors"
                           >
                             <Minus size={12} />
                           </button>
                           <span className="w-8 text-center text-xs font-bold font-mono">{item.quantity}</span>
                           <button 
-                            onClick={() => updateQty(item.product.id, item.quantity + 1, item.selectedSize)}
+                            onClick={() => updateQty(item.product.id, item.quantity + 1, item.variant?.id)}
                             className="p-1 hover:bg-brand-surface-alt transition-colors"
                           >
                             <Plus size={12} />
                           </button>
                         </div>
-                        <p className="font-bold font-mono text-sm">${(item.product.price * item.quantity).toFixed(2)}</p>
+                        <p className="font-bold font-mono text-sm">₹{(linePrice(item) * item.quantity).toLocaleString('en-IN')}</p>
                       </div>
                     </div>
                   </div>
