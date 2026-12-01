@@ -2,13 +2,14 @@
   "name": "apz",
   "version": "1.0.0",
   "type": "module",
-  "main": "server.js",
+  "main": "dist/server.js",
   "scripts": {
     "start": "node dist/server.js",
     "build": "npx prisma generate && tsc",
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "tsx watch server.ts",
-    "seed": "prisma db seed"
+    "seed": "prisma db seed",
+    "owner:set-password": "tsx scripts/set-owner-password.ts"
   },
   "prisma": {
     "seed": "ts-node src/config/env.ts && ts-node prisma/seed.ts"

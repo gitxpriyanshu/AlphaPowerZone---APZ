@@ -6,16 +6,19 @@ export const getSitemap = asyncHandler(async (req: Request, res: Response) => {
   const baseUrl = process.env.FRONTEND_URL || 'https://alphapowerzone.com';
   
   // Fetch dynamic data
-  const products = await prisma.product.findMany({ select: { slug: true, updatedAt: true } });
+  const products = await prisma.product.findMany({ where: { isActive: true }, select: { slug: true, updatedAt: true } });
   const categories = await prisma.category.findMany({ select: { slug: true } });
 
   const staticPages = [
     '',
     '/shop',
     '/fitness',
-    '/tracker',
     '/about',
-    '/contact'
+    '/contact',
+    '/terms',
+    '/privacy',
+    '/refund-policy',
+    '/shipping'
   ];
 
   let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';

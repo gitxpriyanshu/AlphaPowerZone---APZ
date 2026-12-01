@@ -15,6 +15,11 @@ const envSchema = z.object({
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  // Second factor for the owner/admin login. Owner login is disabled until this is set.
+  OWNER_SECRET_KEY: z.string().optional(),
+  FRONTEND_URL: z.string().optional(),
+  PYTHON_AI_SERVICE_URL: z.string().optional(),
+  AI_SERVICE_API_KEY: z.string().optional(),
 });
 
 const _env = envSchema.safeParse(process.env);
@@ -25,3 +30,12 @@ if (!_env.success) {
 }
 
 export const env = _env.data;
+
+/** Browser origins allowed to call the API (comma-separated CORS_ORIGIN + FRONTEND_URL). */
+export const allowedOrigins: string[] = [
+  'https://alpha-power-zone-apz.vercel.app', // current production frontend
+  ...env.CORS_ORIGIN.split(','),
+  ...(env.FRONTEND_URL ? env.FRONTEND_URL.split(',') : []),
+]
+  .map((o) => o.trim().replace(/\/$/, ''))
+  .filter(Boolean);

@@ -5,12 +5,30 @@ import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
 
 import { productService } from '../services/product.service.js';
+import { stripProductCost } from '../utils/sanitize.js';
 
 /**
  * Get all products with advanced filtering and search
  */
+const toSlug = (name: string) =>
+  String(name).trim().toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]+/g, '').replace(/-+/g, '-');
+
+/** Validate admin price/stock input so a typo can't create a NaN or negative price. */
+const parsePricing = (body: any) => {
+  const mrp = Number(body.mrp);
+  const discount = Number(body.discount ?? 0);
+  const stock = Number(body.stock ?? 0);
+  const wholesalePrice = Number(body.wholesalePrice ?? 0);
+  if (!Number.isFinite(mrp) || mrp <= 0) throw new ApiError(400, 'MRP must be a positive number');
+  if (!Number.isInteger(discount) || discount < 0 || discount > 95) throw new ApiError(400, 'Discount must be a whole number between 0 and 95');
+  if (!Number.isInteger(stock) || stock < 0) throw new ApiError(400, 'Stock must be a whole number, 0 or more');
+  if (!Number.isFinite(wholesalePrice) || wholesalePrice < 0) throw new ApiError(400, 'Wholesale price must be 0 or more');
+  const sellingPrice = Math.round(mrp * (1 - discount / 100) * 100) / 100;
+  return { mrp, discount, stock, wholesalePrice, sellingPrice };
+};
+
 export const getProducts = asyncHandler(async (req: Request, res: Response) => {
-  const result = await productService.getProducts(req.query);
+  const result = await productService.getProducts(req.query as any, !!req.owner);
   return res.status(200).json(
     new ApiResponse(200, result, 'Products fetched successfully')
   );
@@ -36,12 +54,12 @@ export const getProductBySlug = asyncHandler(async (req: Request, res: Response)
     }
   });
 
-  if (!product) {
+  if (!product || (!product.isActive && !req.owner)) {
     throw new ApiError(404, 'Product not found');
   }
 
   return res.status(200).json(
-    new ApiResponse(200, product, 'Product fetched successfully')
+    new ApiResponse(200, req.owner ? product : stripProductCost(product), 'Product fetched successfully')
   );
 });
 
@@ -54,11 +72,16 @@ export const getCategories = asyncHandler(async (req: Request, res: Response) =>
 
 export const createProduct = asyncHandler(async (req: Request, res: Response) => {
   const { name, description, mrp, discount, stock, categoryId, images, sku } = req.body;
-  
-  const slug = name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '');
-  
-  // Calculate selling price
-  const sellingPrice = parseFloat(mrp) - (parseFloat(mrp) * (parseInt(discount) / 100));
+  const pricing = parsePricing(req.body);
+
+  if (!name || !String(name).trim()) throw new ApiError(400, 'Product name is required');
+
+  // Unique slug: same product name from two brands/sizes must not collide.
+  let slug = toSlug(name);
+  if (await prisma.product.findUnique({ where: { slug } })) {
+    slug = `${slug}-${Date.now().toString(36)}`;
+  }
+  const sellingPrice = pricing.sellingPrice;
 
   const product = await prisma.product.create({
     data: {
@@ -66,13 +89,13 @@ export const createProduct = asyncHandler(async (req: Request, res: Response) =>
       slug,
       description,
       price: sellingPrice,
-      comparePrice: parseFloat(mrp),
-      discount: parseInt(discount),
-      stock: parseInt(stock),
-      categoryId,
+      comparePrice: pricing.mrp,
+      discount: pricing.discount,
+      stock: pricing.stock,
+      categoryId: categoryId || null,
       images,
-      sku,
-      wholesalePrice: parseFloat(req.body.wholesalePrice || '0'),
+      sku: sku || null,
+      wholesalePrice: pricing.wholesalePrice,
     }
   });
 
@@ -85,7 +108,8 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
   const { id } = req.params;
   const { name, description, mrp, discount, stock, categoryId, images, sku, wholesalePrice } = req.body;
   
-  const sellingPrice = parseFloat(mrp) - (parseFloat(mrp) * (parseInt(discount) / 100));
+  const pricing = parsePricing(req.body);
+  const sellingPrice = pricing.sellingPrice;
   const sanitizedCategoryId = categoryId && categoryId !== '' ? categoryId : null;
 
   const product = await prisma.product.update({
@@ -94,15 +118,15 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
       name,
       description,
       price: sellingPrice,
-      comparePrice: parseFloat(mrp),
-      discount: parseInt(discount),
-      stock: parseInt(stock),
+      comparePrice: pricing.mrp,
+      discount: pricing.discount,
+      stock: pricing.stock,
       category: sanitizedCategoryId
         ? { connect: { id: sanitizedCategoryId } }
         : { disconnect: true },
       images,
-      sku,
-      wholesalePrice: parseFloat(wholesalePrice || '0'),
+      sku: sku || null,
+      wholesalePrice: pricing.wholesalePrice,
     },
     include: { category: true }
   });
