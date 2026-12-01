@@ -59,10 +59,11 @@ export const variantInputSchema = z
     /** Selling price. If omitted it is worked out from MRP and discount. */
     price: money('Selling price').positive('Selling price must be more than 0').optional().nullable(),
     discount: z.coerce.number().int().min(0).max(95).optional().nullable(),
-    wholesalePrice: money('Wholesale price').min(0, 'Wholesale price must be 0 or more').default(0),
+    /** Omitted on update = keep the current value (so a partial edit can't zero your cost price). */
+    wholesalePrice: money('Wholesale price').min(0, 'Wholesale price must be 0 or more').optional(),
     stock: z.coerce.number().int('Stock must be a whole number').min(0, 'Stock must be 0 or more').default(0),
     sku: optionText,
-    images: z.array(z.string().max(2000)).max(10).optional().default([]),
+    images: z.array(z.string().max(2000)).max(10).optional(),
     isActive: z.boolean().optional().default(true),
   })
   .transform((v, ctx) => {
@@ -203,10 +204,8 @@ export const saveVariants = async (tx: Prisma.TransactionClient, productId: stri
       optionKey: v.optionKey,
       price: v.price,
       comparePrice: v.mrp,
-      wholesalePrice: v.wholesalePrice,
       stock: v.stock,
       sku: v.sku,
-      images: v.images,
       isActive: v.isActive,
       position,
     };
@@ -216,10 +215,19 @@ export const saveVariants = async (tx: Prisma.TransactionClient, productId: stri
     // Reuse a row by id, or by identical options (re-adding a retired size), unless another row claims it by id.
     const match = byIdMatch || (byKeyMatch && !claimedById.has(byKeyMatch.id) ? byKeyMatch : undefined);
     if (match && !keep.has(match.id)) {
-      await tx.productVariant.update({ where: { id: match.id }, data });
+      await tx.productVariant.update({
+        where: { id: match.id },
+        data: {
+          ...data,
+          wholesalePrice: v.wholesalePrice ?? match.wholesalePrice,
+          images: v.images ?? match.images,
+        },
+      });
       keep.add(match.id);
     } else {
-      const created = await tx.productVariant.create({ data: { ...data, productId } });
+      const created = await tx.productVariant.create({
+        data: { ...data, productId, wholesalePrice: v.wholesalePrice ?? 0, images: v.images ?? [] },
+      });
       keep.add(created.id);
     }
   }
