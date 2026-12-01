@@ -89,7 +89,16 @@ const OrderTracking: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
           {/* Tracking Timeline */}
-          <div className="lg:col-span-8 premium-card p-10">
+          <div className="lg:col-span-8 premium-card p-6 sm:p-10">
+            {(order.status === 'CANCELLED' || order.status === 'RTO' || order.status === 'REFUNDED') && (
+              <p className="mb-8 p-4 rounded-brand-md bg-brand-error/10 text-brand-error text-sm font-bold">
+                {order.status === 'RTO'
+                  ? 'The courier could not deliver this order and is returning it to us. We will contact you.'
+                  : order.status === 'REFUNDED'
+                  ? 'This order was refunded.'
+                  : 'This order was cancelled.'}
+              </p>
+            )}
             <div className="space-y-12">
               {statuses.map((s, i) => {
                 const isCompleted = i <= currentStatusIndex;
@@ -132,6 +141,35 @@ const OrderTracking: React.FC = () => {
                 );
               })}
             </div>
+
+            {/* Courier details and scans */}
+            {order.awbCode && (
+              <div className="mt-12 pt-8 border-t border-brand-border space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm font-bold">
+                    {order.courierName || 'Courier'} · AWB <span className="font-mono select-all">{order.awbCode}</span>
+                  </p>
+                  {order.trackingUrl && (
+                    <a href={order.trackingUrl} target="_blank" rel="noreferrer" className="text-xs font-black uppercase tracking-widest text-brand-accent hover:underline">
+                      Track on courier site
+                    </a>
+                  )}
+                </div>
+                {order.shipmentEvents?.length > 0 && (
+                  <ol className="space-y-3 border-l-2 border-brand-border pl-4">
+                    {order.shipmentEvents.map((e: any) => (
+                      <li key={e.id} className="text-sm">
+                        <p className="font-bold">{e.activity || e.status}</p>
+                        <p className="text-xs text-brand-text-muted">
+                          {new Date(e.eventAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                          {e.location ? ` · ${e.location}` : ''}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Order Info Sidebar */}

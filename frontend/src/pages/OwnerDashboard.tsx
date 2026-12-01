@@ -49,6 +49,7 @@ import toast from 'react-hot-toast';
 import ProductFormModal from '../components/admin/ProductFormModal';
 import BrandManager from '../components/admin/BrandManager';
 import { openInvoice } from '../utils/invoice';
+import ShippingPanel from '../components/admin/ShippingPanel';
 import type { Brand } from '../types/product';
 import { cn } from '../utils/cn';
 
@@ -192,7 +193,7 @@ const OwnerDashboard = () => {
       toast.success('Status Synchronized', { id: loadId });
       fetchOrders();
     } catch (err) {
-      toast.error('Protocol Error: Status Update Failed', { id: loadId });
+      toast.error((err as any)?.response?.data?.message || 'Could not update the status', { id: loadId });
     }
   };
 
@@ -642,7 +643,9 @@ const OwnerDashboard = () => {
                         <option value="PROCESSING">Processing</option>
                         <option value="SHIPPED">Shipped</option>
                         <option value="DELIVERED">Delivered</option>
+                        <option value="RTO">Returned to origin (RTO)</option>
                         <option value="CANCELLED">Cancelled</option>
+                        <option value="REFUNDED">Refunded</option>
                       </select>
                     </div>
 
@@ -883,6 +886,8 @@ const OwnerDashboard = () => {
               </div>
               
               <div className="flex-1 min-h-0 p-5 sm:p-8 sm:max-h-[60vh] overflow-y-auto space-y-6 sm:space-y-8 custom-scrollbar">
+                <ShippingPanel order={selectedOrder} onChanged={fetchOrders} />
+
                 {/* Order Items */}
                 <div className="space-y-4">
                   <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-brand-accent">Payload Composition</h4>
@@ -981,12 +986,14 @@ const OwnerDashboard = () => {
                       onChange={(e) => handleUpdateOrderStatus(selectedOrder.id, e.target.value)}
                       className="flex-1 min-w-0 bg-brand-background border border-brand-border rounded-brand-xl px-5 py-3.5 text-xs sm:text-[10px] font-black uppercase tracking-widest outline-none focus:border-brand-accent transition-all cursor-pointer"
                     >
-                      <option value="PENDING">Pending Approval</option>
-                      <option value="CONFIRMED">Mission Confirmed</option>
-                      <option value="PROCESSING">Processing Payload</option>
-                      <option value="SHIPPED">Tactical Transit</option>
-                      <option value="DELIVERED">Mission Accomplished</option>
-                      <option value="CANCELLED">Mission Aborted</option>
+                      <option value="PENDING">Pending (awaiting payment)</option>
+                      <option value="CONFIRMED">Confirmed</option>
+                      <option value="PROCESSING">Packed / courier booked</option>
+                      <option value="SHIPPED">Shipped</option>
+                      <option value="DELIVERED">Delivered</option>
+                      <option value="RTO">Returned to origin (RTO)</option>
+                      <option value="CANCELLED">Cancelled</option>
+                      <option value="REFUNDED">Refunded</option>
                     </select>
                   </div>
                 </div>

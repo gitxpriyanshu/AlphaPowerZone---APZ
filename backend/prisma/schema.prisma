@@ -60,6 +60,8 @@ model Product {
   hsnCode        String?
   /// GST rate in percent (e.g. 5, 12, 18). Prices are GST-inclusive; this splits them on the invoice.
   gstRate        Float?
+  /// Packed weight of one unit in grams (used for courier booking and rates)
+  weightGrams    Int?
   stock          Int              @default(0)
   sku            String?          @unique
   tags           String[]
@@ -152,12 +154,25 @@ model Order {
   /// Set once when the order is confirmed (COD placed or online payment received), e.g. APZ/2026-27/000123
   invoiceNumber     String?           @unique
   invoiceDate       DateTime?
+  /// Courier (Shiprocket) shipment details
+  courierName       String?
+  awbCode           String?           @unique
+  trackingUrl       String?
+  labelUrl          String?
+  srOrderId         String?
+  srShipmentId      String?
+  /// Latest status text reported by the courier, e.g. "IN TRANSIT"
+  courierStatus     String?
+  pickupScheduledAt DateTime?
+  shippedAt         DateTime?
+  deliveredAt       DateTime?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
   address           Address           @relation(fields: [addressId], references: [id])
   user              User              @relation(fields: [userId], references: [id])
   items             OrderItem[]
   notifications     NotificationLog[]
+  shipmentEvents    ShipmentEvent[]
 }
 
 model OrderItem {
@@ -293,6 +308,8 @@ enum OrderStatus {
   PROCESSING
   SHIPPED
   DELIVERED
+  /// Returned to origin: courier could not deliver and is sending it back
+  RTO
   CANCELLED
   REFUNDED
 }
@@ -331,4 +348,20 @@ model NotificationLog {
   order     Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
+}
+
+/// One tracking scan from the courier (via Shiprocket webhook or tracking refresh).
+model ShipmentEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  status    String
+  activity  String?
+  location  String?
+  eventAt   DateTime
+  /// Prevents storing the same scan twice
+  dedupeKey String   @unique
+  createdAt DateTime @default(now())
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, eventAt])
 }

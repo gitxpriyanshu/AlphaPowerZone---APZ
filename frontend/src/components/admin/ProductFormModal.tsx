@@ -62,6 +62,7 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
   const [isFeatured, setIsFeatured] = useState(false);
   const [hsnCode, setHsnCode] = useState('');
   const [gstRate, setGstRate] = useState('');
+  const [weightGrams, setWeightGrams] = useState('');
   const [uploading, setUploading] = useState(false);
   const [options, setOptions] = useState<OptionField[]>([]);
   const [rows, setRows] = useState<Row[]>([emptyRow()]);
@@ -84,6 +85,7 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
     setIsFeatured(product?.isFeatured ?? false);
     setHsnCode(product?.hsnCode || '');
     setGstRate(product?.gstRate === null || product?.gstRate === undefined ? '' : String(product.gstRate));
+    setWeightGrams(product?.weightGrams ? String(product.weightGrams) : '');
     setOptions(OPTION_FIELDS.filter((f) => variants.some((v) => v[f])));
     setRows(
       variants.length
@@ -211,6 +213,7 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
       isFeatured,
       hsnCode: hsnCode.trim() || null,
       gstRate: gstRate === '' ? null : Number(gstRate),
+      weightGrams: weightGrams === '' ? null : Number(weightGrams),
       variants,
     };
     setSaving(true);
@@ -294,6 +297,11 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
                     {[...new Set([0, 5, 18, 40, ...(gstRate !== '' ? [Number(gstRate)] : [])])].sort((x, y) => x - y).map((r) => <option key={r} value={r}>{r}%</option>)}
                   </select>
                   <p className="text-[9px] text-brand-text-muted">Confirm the HSN code and rate with your CA. Prices you enter include GST.</p>
+                </div>
+                <div className="space-y-1">
+                  <label className={label}>Packed weight per unit (grams)</label>
+                  <input className={input} type="number" min={1} value={weightGrams} onChange={(e) => setWeightGrams(e.target.value)} placeholder="e.g. 1200 for a 1 kg tub, 900 for shoes in a box" />
+                  <p className="text-[9px] text-brand-text-muted">Used for courier rates. Weigh it packed, with the box.</p>
                 </div>
                 <div className="space-y-1 md:col-span-2">
                   <label className={label}>Description</label>

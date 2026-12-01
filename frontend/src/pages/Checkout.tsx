@@ -7,11 +7,12 @@ import {
 } from 'lucide-react';
 import { useCartStore } from '@store/cartStore';
 import { useAuthStore } from '@store/authStore';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { formatDeliveryEstimate } from '@utils/format';
 import { linePrice, variantLabel } from '@utils/variants';
 import { BUSINESS } from '@constants/business';
 import { openInvoice } from '@utils/invoice';
+import { checkDelivery } from '@utils/delivery';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import axiosInstance from '@config/axiosInstance';
 import { cn } from '@utils/cn';
@@ -54,6 +55,22 @@ const Checkout: React.FC = () => {
     },
     enabled: isAuthenticated,
   });
+
+  // Courier check for the chosen address: is it deliverable, and is COD offered there?
+  const selectedPincode: string | undefined = addresses?.find((a: any) => a.id === selectedAddressId)?.pincode;
+  const cartWeight = items.reduce((g, i) => g + i.quantity * ((i.product as any).weightGrams || 500), 0);
+  const { data: delivery } = useQuery({
+    queryKey: ['delivery', selectedPincode, Math.ceil(cartWeight / 500)],
+    queryFn: () => checkDelivery(selectedPincode!, { cod: true, weightGrams: cartWeight }),
+    enabled: !!selectedPincode && step >= 2,
+    staleTime: 10 * 60 * 1000,
+    retry: false,
+  });
+  const codBlocked = !!delivery?.configured && !delivery.error && (delivery.serviceable === false || delivery.codAvailable === false);
+
+  useEffect(() => {
+    if (codBlocked && paymentMethod === 'cod') setPaymentMethod('razorpay');
+  }, [codBlocked, paymentMethod]);
 
   useEffect(() => {
     if (addresses?.length > 0 && !selectedAddressId) {
@@ -310,13 +327,22 @@ const Checkout: React.FC = () => {
                   <div className="space-y-4">
                     {[
                       { id: 'razorpay', label: 'Online Payment', sub: 'Pay securely via Cards, UPI, or NetBanking', icon: <CreditCard /> },
-                      { id: 'cod', label: 'Cash on Delivery', sub: 'Pay when your elite gear arrives', icon: <Truck /> },
+                      {
+                        id: 'cod',
+                        label: 'Cash on Delivery',
+                        sub: codBlocked ? `Not available for PIN ${selectedPincode}` : 'Pay when your order arrives',
+                        icon: <Truck />,
+                      },
                     ].map((method) => (
                       <div 
                         key={method.id}
-                        onClick={() => setPaymentMethod(method.id as any)}
+                        role="radio"
+                        aria-checked={paymentMethod === method.id}
+                        aria-disabled={method.id === 'cod' && codBlocked}
+                        onClick={() => !(method.id === 'cod' && codBlocked) && setPaymentMethod(method.id as any)}
                         className={cn(
-                          "premium-card p-6 cursor-pointer border-2 transition-all flex items-center gap-6",
+                          "premium-card p-4 sm:p-6 border-2 transition-all flex items-center gap-4 sm:gap-6",
+                          method.id === 'cod' && codBlocked ? "opacity-50 cursor-not-allowed" : "cursor-pointer",
                           paymentMethod === method.id ? "border-brand-accent bg-brand-accent/5" : "border-brand-border"
                         )}
                       >
@@ -340,10 +366,22 @@ const Checkout: React.FC = () => {
                     ))}
                   </div>
 
+                  {delivery?.configured && !delivery.error && delivery.serviceable && (delivery.etd || delivery.etaDays) && (
+                    <p className="text-sm font-bold text-brand-text-secondary flex items-center gap-2">
+                      <Truck size={16} className="text-brand-accent" />
+                      {delivery.etd ? `Estimated delivery by ${delivery.etd}` : `Estimated delivery in ${delivery.etaDays} days`}
+                    </p>
+                  )}
+                  {delivery?.configured && !delivery.error && delivery.serviceable === false && (
+                    <p className="text-sm font-bold text-brand-error">
+                      Our couriers don't deliver to PIN {selectedPincode} yet. Please choose another address.
+                    </p>
+                  )}
+
                   <div className="bg-brand-accent-light p-6 rounded-brand-xl flex gap-4">
                     <Info className="text-brand-accent flex-shrink-0" size={20} />
                     <p className="text-xs text-brand-text-secondary leading-relaxed">
-                      By placing this order, you agree to AlphaPowerZone's <span className="text-brand-accent font-bold cursor-pointer">Terms of Service</span> and <span className="text-brand-accent font-bold cursor-pointer">Privacy Policy</span>. Your payment is secured via SSL encryption.
+                      By placing this order, you agree to AlphaPowerZone's <Link to="/terms" className="text-brand-accent font-bold underline">Terms of Service</Link> and <Link to="/privacy" className="text-brand-accent font-bold underline">Privacy Policy</Link>. Your payment is secured via SSL encryption.
                     </p>
                   </div>
 

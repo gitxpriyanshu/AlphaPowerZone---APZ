@@ -13,8 +13,10 @@ const productPublicSelect = { id: true, name: true, slug: true, images: true, pr
 const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   PENDING: ['CONFIRMED', 'CANCELLED'],
   CONFIRMED: ['PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'],
-  PROCESSING: ['SHIPPED', 'DELIVERED', 'CANCELLED'],
-  SHIPPED: ['DELIVERED', 'CANCELLED'],
+  PROCESSING: ['CONFIRMED', 'SHIPPED', 'DELIVERED', 'RTO', 'CANCELLED'],
+  SHIPPED: ['DELIVERED', 'RTO', 'CANCELLED'],
+  // Returned to origin: once the parcel is back, cancel it (stock is restored) or refund a prepaid order.
+  RTO: ['CANCELLED', 'REFUNDED'],
   DELIVERED: ['REFUNDED'],
   CANCELLED: ['REFUNDED'],
   REFUNDED: [],
@@ -50,6 +52,7 @@ export const orderService = {
         items: { include: { product: { select: productPublicSelect } } },
         address: true,
         user: { select: { name: true, email: true } },
+        shipmentEvents: { orderBy: { eventAt: 'desc' }, take: 50 },
       },
     });
 

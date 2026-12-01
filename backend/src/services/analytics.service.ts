@@ -159,12 +159,15 @@ export const analyticsService = {
         },
         items: {
           include: {
-            product: { select: { name: true, images: true, slug: true } }
+            product: { select: { name: true, images: true, slug: true, weightGrams: true } }
           }
         },
-        address: true
+        address: true,
+        shipmentEvents: { orderBy: { eventAt: 'desc' }, take: 10 },
       },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
+      // TODO: real pagination; until then cap the payload so the dashboard stays fast.
+      take: 500,
     });
   }
 };

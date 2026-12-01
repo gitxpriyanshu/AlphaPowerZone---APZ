@@ -12,6 +12,7 @@ import authRoutes from './auth.route.js';
 import ownerRoutes from './owner.route.js';
 import fitnessRoutes from './fitness.route.js';
 import uploadRoutes from './upload.route.js';
+import logisticsRoutes from './logistics.route.js';
 import { getSitemap } from '../controllers/sitemap.controller.js';
 
 const router = Router();
@@ -30,6 +31,7 @@ router.use('/payments', paymentRoutes);
 router.use('/tracker', trackerRoutes);
 router.use('/fitness', fitnessRoutes);
 router.use('/uploads', uploadRoutes);
+router.use('/logistics', logisticsRoutes);
 
 router.get('/sitemap.xml', getSitemap);
 
