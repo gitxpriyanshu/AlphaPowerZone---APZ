@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 import axiosInstance from '@config/axiosInstance';
 import { cn } from '@utils/cn';
 import { formatDeliveryEstimate } from '@utils/format';
+import { openInvoice } from '@utils/invoice';
 import Button from '@components/ui/Button';
 import Skeleton from '@components/ui/Skeleton';
 import { useRazorpay } from '@hooks/useRazorpay';
@@ -64,6 +65,14 @@ const OrderTracking: React.FC = () => {
               Track <span className="text-brand-accent">Order</span>
             </h1>
             <p className="text-brand-text-secondary font-mono text-sm uppercase">Order ID: #{id?.toUpperCase()}</p>
+            {order.invoiceNumber && isAuthenticated && !email && (
+              <button
+                onClick={() => openInvoice(order.id)}
+                className="mt-3 inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-brand-accent hover:underline"
+              >
+                Download invoice ({order.invoiceNumber})
+              </button>
+            )}
           </div>
           <div className="bg-brand-surface border border-brand-border px-6 py-3 rounded-brand-md flex items-center gap-4 shadow-brand-sm">
             <Clock className="text-brand-accent" size={20} />

@@ -12,6 +12,8 @@ import {
   finalizePaidOrder,
   safeEqual,
 } from '../services/payment.service.js';
+import { assignInvoiceNumber } from '../services/invoice.service.js';
+import { notifyOrder } from '../services/notification.service.js';
 
 /**
  * POST /payments/create-order — online (Razorpay) checkout.
@@ -134,8 +136,12 @@ export const createCODOrder = asyncHandler(async (req: Request, res: Response) =
     // Remove only the purchased products from the saved cart.
     await tx.cartItem.deleteMany({ where: { userId, productId: { in: items.map((i) => i.productId) } } });
 
+    await assignInvoiceNumber(tx, created.id);
+
     return created;
   });
+
+  notifyOrder(order.id, 'ORDER_CONFIRMED');
 
   return res.status(201).json(new ApiResponse(201, { orderId: order.id }, 'COD Order placed successfully'));
 });

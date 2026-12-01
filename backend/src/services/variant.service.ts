@@ -94,6 +94,14 @@ export const productInputSchema = z.object({
     .nullable()
     .refine((s) => !s || Object.keys(s).length <= 30, 'At most 30 specification rows'),
   images: z.array(z.string().max(2_000_000)).max(10).optional().default([]),
+  hsnCode: z
+    .string()
+    .trim()
+    .regex(/^(\d{4}|\d{6}|\d{8})?$/, 'HSN code must be 4, 6 or 8 digits')
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v : null)),
+  gstRate: z.coerce.number().min(0, 'GST rate must be 0 or more').max(40, 'GST rate must be 40% or less').optional().nullable(),
   tags: z.array(z.string().max(40)).max(30).optional(),
   isActive: z.boolean().optional(),
   isFeatured: z.boolean().optional(),

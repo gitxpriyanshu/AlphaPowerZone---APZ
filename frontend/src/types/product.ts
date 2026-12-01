@@ -61,6 +61,8 @@ export interface Product {
   isActive?: boolean;
   variants?: ProductVariant[];
   specs?: Record<string, string> | null;
+  hsnCode?: string | null;
+  gstRate?: number | null;
   createdAt: string;
   updatedAt: string;
 }

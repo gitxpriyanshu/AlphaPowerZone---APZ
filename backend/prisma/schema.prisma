@@ -56,6 +56,10 @@ model Product {
   audience       Audience?
   /// Label details shown on the product page, e.g. {"Manufacturer": "...", "Country of Origin": "India"}
   specs          Json?
+  /// HSN code printed on the GST invoice (e.g. 2106 for protein supplements, 6404 for sports shoes)
+  hsnCode        String?
+  /// GST rate in percent (e.g. 5, 12, 18). Prices are GST-inclusive; this splits them on the invoice.
+  gstRate        Float?
   stock          Int              @default(0)
   sku            String?          @unique
   tags           String[]
@@ -132,24 +136,28 @@ model Category {
 }
 
 model Order {
-  id                String        @id @default(cuid())
+  id                String            @id @default(cuid())
   userId            String
   subtotal          Float
-  shipping          Float         @default(0)
-  tax               Float         @default(0)
+  shipping          Float             @default(0)
+  tax               Float             @default(0)
   total             Float
-  status            OrderStatus   @default(PENDING)
+  status            OrderStatus       @default(PENDING)
   paymentMethod     String
-  paymentStatus     PaymentStatus @default(PENDING)
+  paymentStatus     PaymentStatus     @default(PENDING)
   razorpayOrderId   String?
   razorpayPaymentId String?
   addressId         String
   notes             String?
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
-  address           Address       @relation(fields: [addressId], references: [id])
-  user              User          @relation(fields: [userId], references: [id])
+  /// Set once when the order is confirmed (COD placed or online payment received), e.g. APZ/2026-27/000123
+  invoiceNumber     String?           @unique
+  invoiceDate       DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  address           Address           @relation(fields: [addressId], references: [id])
+  user              User              @relation(fields: [userId], references: [id])
   items             OrderItem[]
+  notifications     NotificationLog[]
 }
 
 model OrderItem {
@@ -161,6 +169,9 @@ model OrderItem {
   /// Snapshot of the chosen options at purchase time, e.g. "Size 9 / Black"
   variantLabel   String?
   sku            String?
+  /// Tax snapshot at purchase time
+  hsnCode        String?
+  gstRate        Float?
   qty            Int
   price          Float
   wholesalePrice Float           @default(0)
@@ -299,4 +310,25 @@ enum Audience {
   BOYS
   GIRLS
   UNISEX
+}
+
+/// Last invoice serial used per financial year (e.g. "2026-27"), so numbers run 1, 2, 3... without gaps.
+model InvoiceCounter {
+  financialYear String @id
+  last          Int    @default(0)
+}
+
+/// Every customer/owner message we tried to send (email now; SMS/WhatsApp later).
+model NotificationLog {
+  id        String   @id @default(cuid())
+  orderId   String?
+  channel   String
+  template  String
+  recipient String
+  status    String
+  error     String?
+  createdAt DateTime @default(now())
+  order     Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
 }

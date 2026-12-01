@@ -3,6 +3,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { OrderStatus } from '@prisma/client';
 import { sanitizeOrderForCustomer } from '../utils/sanitize.js';
 import { restoreStock } from './payment.service.js';
+import { notifyOrder, eventForStatus } from './notification.service.js';
 
 const productPublicSelect = { id: true, name: true, slug: true, images: true, price: true, comparePrice: true };
 
@@ -83,10 +84,10 @@ export const orderService = {
       throw new ApiError(400, 'Invalid order status');
     }
 
-    return prisma.$transaction(async (tx) => {
+    const updated = await prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
       if (!order) throw new ApiError(404, 'Order not found');
-      if (order.status === status) return order;
+      if (order.status === status) return { order, changed: false };
 
       if (!ALLOWED_TRANSITIONS[order.status].includes(status)) {
         throw new ApiError(400, `Cannot change order from ${order.status} to ${status}`);
@@ -101,7 +102,7 @@ export const orderService = {
         }
       }
 
-      return tx.order.update({
+      const saved = await tx.order.update({
         where: { id: orderId },
         data: {
           status,
@@ -110,12 +111,17 @@ export const orderService = {
           ...(status === 'DELIVERED' && order.paymentMethod === 'COD' ? { paymentStatus: 'PAID' as const } : {}),
         },
       });
+      return { order: saved, changed: true };
     });
+
+    const event = updated.changed ? eventForStatus(status) : null;
+    if (event) notifyOrder(orderId, event);
+    return updated.order;
   },
 
   /** Customer cancel: allowed before the order ships. */
   cancelOrder: async (userId: string, orderId: string) => {
-    return prisma.$transaction(async (tx) => {
+    const cancelled = await prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
       if (!order || order.userId !== userId) throw new ApiError(404, 'Order not found');
 
@@ -140,5 +146,7 @@ export const orderService = {
       });
       return sanitizeOrderForCustomer(updated);
     });
+    notifyOrder(orderId, 'ORDER_CANCELLED');
+    return cancelled;
   },
 };
