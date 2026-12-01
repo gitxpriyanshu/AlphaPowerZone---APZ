@@ -161,7 +161,7 @@ const OwnerDashboard = () => {
 
   const fetchProducts = async () => {
     try {
-      const res = await axiosInstance.get('/products?limit=50');
+      const res = await axiosInstance.get('/products?limit=500&admin=true');
       setProducts(res.data.data.products || []);
     } catch (err) {
       console.error("Products fetch error:", err);

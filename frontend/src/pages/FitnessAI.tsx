@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
+import { useNavigate } from 'react-router-dom';
 import { 
   Dumbbell, Utensils, Zap, Target, Activity, 
   ChevronRight, ChevronLeft, Check, Info,
@@ -28,6 +29,7 @@ const FitnessAI: React.FC = () => {
   const [activeDay, setActiveDay] = useState('Monday');
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const { user } = useAuthStore();
+  const navigate = useNavigate();
 
   const handleDownloadPDF = useCallback(async () => {
     if (!results) return;
@@ -512,7 +514,7 @@ const FitnessAI: React.FC = () => {
             <div className="bg-brand-accent/5 p-6 rounded-brand-xl border border-brand-accent/20 flex gap-4">
               <AlertCircle className="text-brand-accent flex-shrink-0" size={24} />
               <p className="text-xs text-brand-text-secondary leading-relaxed">
-                By generating this plan, you acknowledge that our AI analysis is for informational purposes. Always consult a healthcare professional before starting any intense physical regime or radical diet changes.
+                This plan is AI-generated general guidance, not medical advice. Supplements are not medicines. If you are under 18, pregnant or breastfeeding, or have any medical condition (diabetes, heart, kidney, liver, thyroid, BP), consult your doctor before following this plan or taking any supplement.
               </p>
             </div>
 
@@ -798,6 +800,7 @@ const FitnessAI: React.FC = () => {
             <h3 className="text-xl font-black font-display italic uppercase tracking-tighter flex items-center gap-3">
               <Zap className="text-brand-accent" /> Recommended Supplementation
             </h3>
+            <p className="text-xs text-brand-text-muted -mt-4">General guidance only, not medical advice. Check with your doctor before starting any supplement.</p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {results.plan.supplements.map((supp: any, i: number) => (
                 <div key={i} className="premium-card p-8 space-y-6 relative overflow-hidden group">
@@ -806,7 +809,7 @@ const FitnessAI: React.FC = () => {
                   </div>
                   <div className="flex justify-between items-start">
                     <Badge variant={supp.priority === 'essential' ? 'primary' : 'outline'}>
-                      {supp.priority.toUpperCase()}
+                      {String(supp.priority || 'recommended').toUpperCase()}
                     </Badge>
                   </div>
                   <div>
@@ -823,8 +826,13 @@ const FitnessAI: React.FC = () => {
                       <p className="text-xs font-bold uppercase">{supp.timing}</p>
                     </div>
                   </div>
-                  <Button fullWidth size="sm" variant="outline">
-                    Shop Category
+                  <Button
+                    fullWidth
+                    size="sm"
+                    variant="outline"
+                    onClick={() => navigate(`/shop?search=${encodeURIComponent(String(supp.name || '').split(/[(,]/)[0].trim())}`)}
+                  >
+                    Shop {String(supp.name || 'this').split(/[(,]/)[0].trim()}
                   </Button>
                 </div>
               ))}

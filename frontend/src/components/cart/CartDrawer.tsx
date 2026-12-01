@@ -72,7 +72,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
                         </button>
                       </div>
                       <p className="text-[10px] font-mono uppercase text-brand-text-muted mb-2">
-                        {item.product.category} {item.selectedSize && `| Size: ${item.selectedSize}`}
+                        {item.product.category?.name} {item.selectedSize && `| Size: ${item.selectedSize}`}
                       </p>
                       
                       <div className="mt-auto flex items-center justify-between">

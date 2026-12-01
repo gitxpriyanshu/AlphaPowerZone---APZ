@@ -2,43 +2,47 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Mail, Phone, MapPin } from 'lucide-react';
 import { FiInstagram, FiTwitter, FiYoutube, FiFacebook } from 'react-icons/fi';
-import { cn } from '@utils/cn';
+import { BUSINESS } from '@constants/business';
 
 const Footer: React.FC = () => {
   const currentYear = new Date().getFullYear();
 
   const footerSections = [
     {
-      title: 'Shop Elite',
+      title: 'Shop',
       links: [
-        { label: 'Strength Equipment', path: '/shop/strength' },
-        { label: 'Athletic Apparel', path: '/shop/apparel' },
-        { label: 'Elite Supplements', path: '/shop/supplements' },
-        { label: 'Cardio Training', path: '/shop/cardio' },
-        { label: 'New Arrivals', path: '/shop?filter=new' },
+        { label: 'All Products', path: '/shop' },
+        { label: 'AI Fitness Plan', path: '/fitness' },
+        { label: 'Progress Tracker', path: '/tracker' },
+        { label: 'Wishlist', path: '/wishlist' },
       ]
     },
     {
       title: 'Company',
       links: [
-        { label: 'Our Story', path: '/about' },
-        { label: 'The Science', path: '/science' },
-        { label: 'APZ Blog', path: '/blog' },
-        { label: 'Store Locator', path: '/stores' },
+        { label: 'About Us', path: '/about' },
         { label: 'Contact Us', path: '/contact' },
+        { label: 'Terms & Conditions', path: '/terms' },
+        { label: 'Privacy Policy', path: '/privacy' },
       ]
     },
     {
       title: 'Support',
       links: [
         { label: 'Track Order', path: '/track-order' },
-        { label: 'Returns & Exchanges', path: '/returns' },
-        { label: 'Shipping Info', path: '/shipping' },
-        { label: 'Help Center', path: '/faq' },
-        { label: 'Privacy Policy', path: '/privacy' },
+        { label: 'Returns & Refunds', path: '/refund-policy' },
+        { label: 'Shipping Policy', path: '/shipping' },
+        { label: 'Grievance Officer', path: '/contact' },
       ]
     }
   ];
+
+  const socials = [
+    { Icon: FiInstagram, url: BUSINESS.social.instagram, label: 'Instagram' },
+    { Icon: FiTwitter, url: BUSINESS.social.twitter, label: 'Twitter' },
+    { Icon: FiYoutube, url: BUSINESS.social.youtube, label: 'YouTube' },
+    { Icon: FiFacebook, url: BUSINESS.social.facebook, label: 'Facebook' },
+  ].filter((s) => s.url);
 
   return (
     <footer className="bg-white border-t border-brand-border pt-20 pb-10 px-6 md:px-12 lg:px-24 overflow-hidden">
@@ -57,20 +61,31 @@ const Footer: React.FC = () => {
             <p className="text-sm text-brand-text-secondary leading-relaxed max-w-sm">
               Engineered for those who demand more. APZ is the pinnacle of performance gear, supplements, and AI-driven training intelligence.
             </p>
-            <div className="flex gap-4">
-              {[FiInstagram, FiTwitter, FiYoutube, FiFacebook].map((Icon, i) => (
-                <a key={i} href="#" className="w-10 h-10 rounded-full bg-brand-surface-alt flex items-center justify-center text-brand-text-primary hover:bg-brand-accent hover:text-white transition-all transform hover:-translate-y-1">
-                  <Icon size={18} />
-                </a>
-              ))}
-            </div>
+            {socials.length > 0 && (
+              <div className="flex gap-4">
+                {socials.map(({ Icon, url, label }) => (
+                  <a key={label} href={url} target="_blank" rel="noreferrer" aria-label={label} className="w-10 h-10 rounded-full bg-brand-surface-alt flex items-center justify-center text-brand-text-primary hover:bg-brand-accent hover:text-white transition-all transform hover:-translate-y-1">
+                    <Icon size={18} />
+                  </a>
+                ))}
+              </div>
+            )}
             <div className="space-y-3 pt-4">
-              <div className="flex items-center gap-3 text-xs text-brand-text-muted font-bold uppercase tracking-widest">
-                <Mail size={14} className="text-brand-accent" /> support@alphapowerzone.com
-              </div>
-              <div className="flex items-center gap-3 text-xs text-brand-text-muted font-bold uppercase tracking-widest">
-                <Phone size={14} className="text-brand-accent" /> +91 (800) 555-0123
-              </div>
+              {BUSINESS.supportEmail && (
+                <a href={`mailto:${BUSINESS.supportEmail}`} className="flex items-center gap-3 text-xs text-brand-text-muted font-bold tracking-widest">
+                  <Mail size={14} className="text-brand-accent" /> {BUSINESS.supportEmail}
+                </a>
+              )}
+              {BUSINESS.supportPhone && (
+                <a href={`tel:${BUSINESS.supportPhone}`} className="flex items-center gap-3 text-xs text-brand-text-muted font-bold uppercase tracking-widest">
+                  <Phone size={14} className="text-brand-accent" /> {BUSINESS.supportPhone}
+                </a>
+              )}
+              {BUSINESS.address && (
+                <div className="flex items-start gap-3 text-xs text-brand-text-muted font-bold tracking-wide">
+                  <MapPin size={14} className="text-brand-accent mt-0.5 shrink-0" /> {BUSINESS.address}
+                </div>
+              )}
             </div>
           </div>
 
@@ -96,7 +111,9 @@ const Footer: React.FC = () => {
         {/* Bottom Bar */}
         <div className="pt-10 border-t border-brand-border flex flex-col md:flex-row items-center justify-between gap-8">
           <p className="text-[10px] font-black uppercase tracking-widest text-brand-text-muted">
-            © {currentYear} ALPHAPOWERZONE. ALL RIGHTS RESERVED. <span className="mx-2">|</span> DESIGNED FOR ELITE ATHLETES.
+            © {currentYear} {(BUSINESS.legalName || BUSINESS.brandName).toUpperCase()}. ALL RIGHTS RESERVED.
+            {BUSINESS.gstin && <><span className="mx-2">|</span> GSTIN: {BUSINESS.gstin}</>}
+            {BUSINESS.fssai && <><span className="mx-2">|</span> FSSAI LIC. NO.: {BUSINESS.fssai}</>}
           </p>
           <div className="flex items-center gap-6 opacity-40 grayscale hover:grayscale-0 hover:opacity-100 transition-all">
             {['Visa', 'Mastercard', 'Razorpay', 'UPI', 'COD'].map((method) => (

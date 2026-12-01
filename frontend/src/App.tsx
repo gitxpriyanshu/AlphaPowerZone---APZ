@@ -23,6 +23,8 @@ const TrackOrderEntry = lazy(() => import('@pages/TrackOrderEntry'));
 const OrderTracking = lazy(() => import('@pages/OrderTracking'));
 const Login = lazy(() => import('@pages/auth/Login'));
 const Register = lazy(() => import('@pages/auth/Register'));
+const LegalPage = lazy(() => import('@pages/legal/LegalPage'));
+const NotFound = lazy(() => import('@pages/NotFound'));
 
 // Admin Pages (Lazy)
 const AdminLayout = lazy(() => import('@components/layout/AdminLayout'));
@@ -85,16 +87,22 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
 
   render() {
     if (this.state.hasError) {
+      // Technical details only in development; customers see a friendly message.
+      const showDetails = import.meta.env.DEV;
       return (
-        <div style={{ padding: '20px', background: '#fef2f2', color: '#991b1b', border: '2px solid #ef4444', margin: '20px', borderRadius: '8px' }}>
-          <h2 style={{ margin: '0 0 10px 0' }}>🚨 Critical App Crash</h2>
-          <p><strong>Error:</strong> {this.state.error?.message || "Unknown Error"}</p>
-          <pre style={{ fontSize: '12px', background: '#fee2e2', padding: '10px', overflow: 'auto' }}>
-            {this.state.error?.stack}
-          </pre>
-          <button onClick={() => window.location.reload()} style={{ padding: '8px 16px', background: '#ef4444', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
-            Reload Application
-          </button>
+        <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', fontFamily: 'system-ui, sans-serif' }}>
+          <div style={{ maxWidth: 420, textAlign: 'center' }}>
+            <h2 style={{ margin: '0 0 8px 0', fontSize: 22 }}>Something went wrong</h2>
+            <p style={{ color: '#555', margin: '0 0 20px 0' }}>Please reload the page. If this keeps happening, contact our support team.</p>
+            {showDetails && (
+              <pre style={{ fontSize: '12px', background: '#fee2e2', padding: '10px', overflow: 'auto', textAlign: 'left' }}>
+                {this.state.error?.message}{'\n'}{this.state.error?.stack}
+              </pre>
+            )}
+            <button onClick={() => window.location.reload()} style={{ padding: '10px 20px', background: '#111', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>
+              Reload
+            </button>
+          </div>
         </div>
       );
     }
@@ -150,8 +158,17 @@ const App: React.FC = () => {
                         <Route path="analytics" element={<AdminAnalytics />} />
                       </Route>
 
+                      {/* Company & policy pages (required for Razorpay live mode and e-commerce rules) */}
+                      <Route path="/about" element={<LegalPage />} />
+                      <Route path="/contact" element={<LegalPage />} />
+                      <Route path="/terms" element={<LegalPage />} />
+                      <Route path="/privacy" element={<LegalPage />} />
+                      <Route path="/refund-policy" element={<LegalPage />} />
+                      <Route path="/returns" element={<LegalPage />} />
+                      <Route path="/shipping" element={<LegalPage />} />
+
                       {/* Fallback */}
-                      <Route path="*" element={<Navigate to="/" replace />} />
+                      <Route path="*" element={<NotFound />} />
                     </Routes>
                   </PageWrapper>
                 </Suspense>

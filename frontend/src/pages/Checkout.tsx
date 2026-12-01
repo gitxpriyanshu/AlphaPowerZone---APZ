@@ -166,7 +166,6 @@ const Checkout: React.FC = () => {
     <div className="min-h-screen bg-brand-background pt-28 pb-24 px-6 md:px-12 lg:px-24">
       <Helmet>
         <title>Checkout | AlphaPowerZone</title>
-        <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
       </Helmet>
 
       <div className="max-w-6xl mx-auto">

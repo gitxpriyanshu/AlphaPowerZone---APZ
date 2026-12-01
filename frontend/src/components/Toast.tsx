@@ -1,6 +1,8 @@
 import { FiCheckCircle, FiXCircle, FiInfo, FiX } from "react-icons/fi";
 
-const Toast = ({ message, type, onClose }) => {
+type ToastType = "success" | "error" | "info";
+
+const Toast = ({ message, type, onClose }: { message: string; type: ToastType | string; onClose: () => void }) => {
   const icons = {
     success: <FiCheckCircle className="w-5 h-5 text-green-500" />,
     error: <FiXCircle className="w-5 h-5 text-red-500" />,
@@ -15,9 +17,9 @@ const Toast = ({ message, type, onClose }) => {
 
   return (
     <div
-      className={`pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-lg animate-slide-in-right ${colors[type]} min-w-[300px]`}
+      className={`pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-lg animate-slide-in-right ${colors[type as ToastType]} min-w-[300px]`}
     >
-      <div className="flex-shrink-0">{icons[type]}</div>
+      <div className="flex-shrink-0">{icons[type as ToastType]}</div>
       <div className="flex-1">
         <p className="text-sm font-bold text-gray-900">{message}</p>
       </div>

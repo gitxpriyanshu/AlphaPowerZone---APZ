@@ -3,6 +3,7 @@ import { useAuthStore } from '../store/authStore';
 import { paymentService } from '../services/paymentService';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { useCartStore } from '../store/cartStore';
 
 interface RazorpayResponse {
   razorpay_order_id: string;
@@ -26,19 +27,26 @@ export const useRazorpay = () => {
   const [isLoading, setIsLoading] = useState(false);
   const { user } = useAuthStore();
   const navigate = useNavigate();
+  const clearCart = useCartStore((state) => state.clearCart);
 
   useEffect(() => {
+    // Load checkout.js once per page, reuse it afterwards.
+    if (window.Razorpay) {
+      setIsScriptLoaded(true);
+      return;
+    }
+    const existing = document.querySelector<HTMLScriptElement>('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      existing.addEventListener('load', () => setIsScriptLoaded(true));
+      return;
+    }
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
     script.onload = () => setIsScriptLoaded(true);
     document.body.appendChild(script);
 
-    return () => {
-      if (document.body.contains(script)) {
-        document.body.removeChild(script);
-      }
-    };
+    // Keep the script loaded; removing it on unmount caused repeated downloads.
   }, []);
 
   const openRazorpay = async (options: PaymentOptions) => {
@@ -71,6 +79,8 @@ export const useRazorpay = () => {
               orderId: orderData.orderId,
             });
 
+            // Order is paid: empty the local cart (previously only COD did this).
+            clearCart();
             toast.success('Payment Successful!');
             navigate(`/orders/confirmation`, { state: { orderId: orderData.orderId } });
           } catch (error) {

@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet-async';
 import Input from '@components/ui/Input';
 import Button from '@components/ui/Button';
 import { useAuth } from '@hooks/useAuth';
+import toast from 'react-hot-toast';
 
 const Register: React.FC = () => {
   const [formData, setFormData] = useState({
@@ -17,8 +18,13 @@ const Register: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formData.password.length < 8) {
+      toast.error('Password must be at least 8 characters');
+      return;
+    }
     if (formData.password !== formData.confirmPassword) {
-      return; // Add validation logic/toast
+      toast.error('Passwords do not match');
+      return;
     }
     try {
       await register(formData);
