@@ -42,39 +42,92 @@ model Address {
 }
 
 model Product {
-  id             String         @id @default(cuid())
+  id             String           @id @default(cuid())
   name           String
-  slug           String         @unique
+  slug           String           @unique
   description    String
+  /// Summary fields kept in sync from variants (lowest active price, its MRP, total stock)
+  /// so listing, sorting and price filters stay fast. Edit prices/stock on variants.
   price          Float
   comparePrice   Float?
   images         String[]
   categoryId     String?
-  stock          Int            @default(0)
-  sku            String?        @unique
+  brandId        String?
+  audience       Audience?
+  /// Label details shown on the product page, e.g. {"Manufacturer": "...", "Country of Origin": "India"}
+  specs          Json?
+  stock          Int              @default(0)
+  sku            String?          @unique
   tags           String[]
-  isActive       Boolean        @default(true)
-  isFeatured     Boolean        @default(false)
-  avgRating      Float          @default(0)
-  reviewCount    Int            @default(0)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  discount       Int            @default(0)
-  wholesalePrice Float          @default(0)
+  isActive       Boolean          @default(true)
+  isFeatured     Boolean          @default(false)
+  avgRating      Float            @default(0)
+  reviewCount    Int              @default(0)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  discount       Int              @default(0)
+  wholesalePrice Float            @default(0)
   cartItems      CartItem[]
   orderItems     OrderItem[]
-  category       Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  category       Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  brand          Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  variants       ProductVariant[]
   reviews        Review[]
   wishlistItems  WishlistItem[]
+
+  @@index([categoryId])
+  @@index([brandId])
 }
 
-model Category {
+/// One buyable option of a product: a size, colour, flavour and/or weight with its own price and stock.
+/// Simple products have a single variant with no options.
+model ProductVariant {
+  id             String      @id @default(cuid())
+  productId      String
+  sku            String?     @unique
+  size           String?
+  color          String?
+  flavor         String?
+  weight         String?
+  /// Normalised options ("size=9|color=black"), unique per product
+  optionKey      String      @default("")
+  price          Float
+  comparePrice   Float?
+  wholesalePrice Float       @default(0)
+  stock          Int         @default(0)
+  images         String[]
+  isActive       Boolean     @default(true)
+  position       Int         @default(0)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  product        Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems     OrderItem[]
+
+  @@unique([productId, optionKey])
+  @@index([productId])
+}
+
+model Brand {
   id          String    @id @default(cuid())
   name        String    @unique
   slug        String    @unique
+  logo        String?
+  description String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  products    Product[]
+}
+
+model Category {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  slug        String     @unique
   description String?
   image       String?
-  createdAt   DateTime  @default(now())
+  parentId    String?
+  createdAt   DateTime   @default(now())
+  parent      Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Category[] @relation("CategoryTree")
   products    Product[]
 }
 
@@ -100,14 +153,20 @@ model Order {
 }
 
 model OrderItem {
-  id             String  @id @default(cuid())
+  id             String          @id @default(cuid())
   orderId        String
   productId      String
+  /// Null for orders placed before variants existed
+  variantId      String?
+  /// Snapshot of the chosen options at purchase time, e.g. "Size 9 / Black"
+  variantLabel   String?
+  sku            String?
   qty            Int
   price          Float
-  wholesalePrice Float   @default(0)
-  order          Order   @relation(fields: [orderId], references: [id])
-  product        Product @relation(fields: [productId], references: [id])
+  wholesalePrice Float           @default(0)
+  order          Order           @relation(fields: [orderId], references: [id])
+  product        Product         @relation(fields: [productId], references: [id])
+  variant        ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
 }
 
 model CartItem {
@@ -232,4 +291,12 @@ enum PaymentStatus {
   PAID
   FAILED
   REFUNDED
+}
+
+enum Audience {
+  MEN
+  WOMEN
+  BOYS
+  GIRLS
+  UNISEX
 }

@@ -13,7 +13,15 @@ const errorMiddleware = (err: any, req: Request, res: Response, _next: NextFunct
   if (err instanceof ApiError) {
     error = err;
   } else if (err instanceof Prisma.PrismaClientKnownRequestError) {
-    if (err.code === 'P2002') error = new ApiError(409, 'This record already exists');
+    if (err.code === 'P2002') {
+      const target = String((err.meta as any)?.target ?? '');
+      error = new ApiError(
+        409,
+        target.includes('sku') ? 'This SKU is already used by another product or variant'
+          : target.includes('slug') || target.includes('name') ? 'An item with this name already exists'
+          : 'This record already exists'
+      );
+    }
     else if (err.code === 'P2025') error = new ApiError(404, 'Record not found');
     else error = new ApiError(400, 'Request could not be processed');
   } else if (err?.type === 'entity.too.large') {

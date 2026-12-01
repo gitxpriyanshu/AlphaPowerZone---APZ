@@ -4,6 +4,9 @@
 export const stripProductCost = <T extends Record<string, any> | null | undefined>(product: T): T => {
   if (!product) return product;
   const { wholesalePrice: _cost, ...rest } = product as any;
+  if (Array.isArray(rest.variants)) {
+    rest.variants = rest.variants.map(({ wholesalePrice: _vCost, ...v }: any) => v);
+  }
   return rest as T;
 };
 

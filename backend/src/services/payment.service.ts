@@ -5,8 +5,9 @@ import razorpay from '../config/razorpay.js';
 import prisma from '../config/database.js';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
+import { syncProductSummary, variantLabelOf } from './variant.service.js';
 
-/** Shipping rules (move to an admin-editable Setting table in Phase 1). */
+/** Shipping rules (TODO: make these editable from the owner dashboard). */
 export const FREE_SHIPPING_THRESHOLD = 999;
 export const SHIPPING_FEE = 50;
 
@@ -18,7 +19,10 @@ export const checkoutSchema = z.object({
       .array(
         z.object({
           productId: z.string().min(1),
+          /** Required when the product has more than one variant. */
+          variantId: z.string().min(1).max(64).optional().nullable(),
           qty: z.coerce.number().int().min(1, 'Quantity must be at least 1').max(10, 'Max 10 units per item'),
+          /** Ignored: sent by older app versions before variants existed. */
           size: z.string().max(20).optional().nullable(),
         })
       )
@@ -37,8 +41,18 @@ export const safeEqual = (a: string, b: string): boolean => {
   return crypto.timingSafeEqual(ab, bb);
 };
 
+export type PricedItem = {
+  productId: string;
+  variantId: string;
+  variantLabel: string | null;
+  sku: string | null;
+  qty: number;
+  price: number;
+  wholesalePrice: number;
+};
+
 /**
- * Merge duplicate lines, load products from DB, check stock and compute totals.
+ * Resolve each cart line to a variant, merge duplicates, check stock and compute totals.
  * Prices always come from the database, never from the client.
  */
 export const priceCart = async (userId: string, addressId: string, cartItems: CartInput) => {
@@ -47,71 +61,94 @@ export const priceCart = async (userId: string, addressId: string, cartItems: Ca
     throw new ApiError(404, 'Address not found');
   }
 
-  const merged = new Map<string, { productId: string; qty: number; sizes: string[] }>();
-  for (const item of cartItems) {
-    const existing = merged.get(item.productId);
-    if (existing) {
-      existing.qty += item.qty;
-      if (item.size) existing.sizes.push(item.size);
-    } else {
-      merged.set(item.productId, { productId: item.productId, qty: item.qty, sizes: item.size ? [item.size] : [] });
-    }
-  }
-
   const products = await prisma.product.findMany({
-    where: { id: { in: [...merged.keys()] }, isActive: true },
+    where: { id: { in: [...new Set(cartItems.map((i) => i.productId))] }, isActive: true },
+    include: { variants: { where: { isActive: true }, orderBy: { position: 'asc' } } },
   });
 
-  let subtotal = 0;
-  const items: { productId: string; qty: number; price: number; wholesalePrice: number }[] = [];
-  const sizeNotes: string[] = [];
-
-  for (const line of merged.values()) {
+  const merged = new Map<string, { product: (typeof products)[number]; variant: (typeof products)[number]['variants'][number]; qty: number }>();
+  for (const line of cartItems) {
     const product = products.find((p) => p.id === line.productId);
     if (!product) throw new ApiError(404, 'A product in your cart is no longer available');
-    if (product.stock < line.qty) {
-      throw new ApiError(400, `Only ${product.stock} left in stock for ${product.name}`);
+
+    let variant = line.variantId ? product.variants.find((v) => v.id === line.variantId) : undefined;
+    if (line.variantId && !variant) {
+      throw new ApiError(404, `The option you picked for ${product.name} is no longer available`);
     }
-    subtotal += product.price * line.qty;
-    items.push({ productId: product.id, qty: line.qty, price: product.price, wholesalePrice: product.wholesalePrice });
-    if (line.sizes.length) sizeNotes.push(`${product.name}: size ${line.sizes.join(', ')}`);
+    if (!variant) {
+      // Old carts have no variantId; that's fine only when there is exactly one choice.
+      if (product.variants.length === 1) variant = product.variants[0];
+      else throw new ApiError(400, `Please choose a size/option for ${product.name}`);
+    }
+
+    const existing = merged.get(variant.id);
+    if (existing) existing.qty += line.qty;
+    else merged.set(variant.id, { product, variant, qty: line.qty });
+  }
+
+  let subtotal = 0;
+  const items: PricedItem[] = [];
+  for (const { product, variant, qty } of merged.values()) {
+    const label = variantLabelOf(variant);
+    if (variant.stock < qty) {
+      const what = label ? `${product.name} (${label})` : product.name;
+      throw new ApiError(400, variant.stock > 0 ? `Only ${variant.stock} left in stock for ${what}` : `${what} is out of stock`);
+    }
+    subtotal += variant.price * qty;
+    items.push({
+      productId: product.id,
+      variantId: variant.id,
+      variantLabel: label,
+      sku: variant.sku,
+      qty,
+      price: variant.price,
+      wholesalePrice: variant.wholesalePrice,
+    });
   }
 
   subtotal = Math.round(subtotal * 100) / 100;
   const shipping = subtotal > FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
   const total = Math.round((subtotal + shipping) * 100) / 100;
-  // OrderItem has no size column yet (added with variants in Phase 1), so sizes are kept in the order notes.
-  const notes = sizeNotes.length ? `Sizes -> ${sizeNotes.join(' | ')}` : undefined;
 
-  return { items, subtotal, shipping, total, notes };
+  return { items, subtotal, shipping, total, notes: undefined as string | undefined };
 };
 
+type StockLine = { productId: string; variantId: string | null; qty: number };
+
 /**
- * Decrement stock for each item only if enough is left. Returns names of products that could not be reserved.
+ * Decrement variant stock only if enough is left, then refresh product totals.
+ * Returns the variant ids that could not be reserved.
  */
-export const decrementStock = async (
-  tx: Prisma.TransactionClient,
-  items: { productId: string; qty: number }[]
-): Promise<string[]> => {
+export const decrementStock = async (tx: Prisma.TransactionClient, items: StockLine[]): Promise<string[]> => {
   const failed: string[] = [];
   for (const item of items) {
-    const res = await tx.product.updateMany({
-      where: { id: item.productId, stock: { gte: item.qty } },
+    const variantId = item.variantId ?? (await defaultVariantId(tx, item.productId));
+    if (!variantId) {
+      failed.push(item.productId);
+      continue;
+    }
+    const res = await tx.productVariant.updateMany({
+      where: { id: variantId, stock: { gte: item.qty } },
       data: { stock: { decrement: item.qty } },
     });
-    if (res.count === 0) failed.push(item.productId);
+    if (res.count === 0) failed.push(variantId);
   }
+  await syncProductSummary(tx, items.map((i) => i.productId));
   return failed;
 };
 
-export const restoreStock = async (
-  tx: Prisma.TransactionClient,
-  items: { productId: string; qty: number }[]
-) => {
+export const restoreStock = async (tx: Prisma.TransactionClient, items: StockLine[]) => {
   for (const item of items) {
-    await tx.product.update({ where: { id: item.productId }, data: { stock: { increment: item.qty } } });
+    const variantId = item.variantId ?? (await defaultVariantId(tx, item.productId));
+    if (!variantId) continue;
+    await tx.productVariant.updateMany({ where: { id: variantId }, data: { stock: { increment: item.qty } } });
   }
+  await syncProductSummary(tx, items.map((i) => i.productId));
 };
+
+/** Order lines from before variants existed have no variantId: use the product's first variant. */
+const defaultVariantId = async (tx: Prisma.TransactionClient, productId: string) =>
+  (await tx.productVariant.findFirst({ where: { productId }, orderBy: [{ isActive: 'desc' }, { position: 'asc' }] }))?.id ?? null;
 
 /**
  * Mark an order as paid exactly once (safe to call from both /verify and the webhook).
@@ -137,7 +174,7 @@ export const finalizePaidOrder = async (orderId: string, razorpayPaymentId: stri
         await tx.order.update({
           where: { id: orderId },
           data: {
-            notes: `${order.notes ? order.notes + '\n' : ''}[${new Date().toISOString()}] STOCK CONFLICT: paid but out of stock for product(s) ${failed.join(', ')} - restock or refund.`,
+            notes: `${order.notes ? order.notes + '\n' : ''}[${new Date().toISOString()}] STOCK CONFLICT: paid but out of stock for variant(s) ${failed.join(', ')} - restock or refund.`,
           },
         });
       }
