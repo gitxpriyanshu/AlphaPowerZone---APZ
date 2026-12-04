@@ -66,6 +66,8 @@ model Product {
   gstRate        Float?
   /// Packed weight of one unit in grams (used for courier booking and rates)
   weightGrams    Int?
+  /// What customers may do after delivery (supplements are usually non-returnable once delivered)
+  returnPolicy   ReturnPolicy     @default(RETURNABLE)
   stock          Int              @default(0)
   sku            String?          @unique
   tags           String[]
@@ -145,6 +147,9 @@ model Order {
   id                String            @id @default(cuid())
   userId            String
   subtotal          Float
+  /// Coupon discount (rupees), already taken off the total
+  discount          Float             @default(0)
+  couponCode        String?
   shipping          Float             @default(0)
   tax               Float             @default(0)
   total             Float
@@ -181,6 +186,10 @@ model Order {
   items             OrderItem[]
   notifications     NotificationLog[]
   shipmentEvents    ShipmentEvent[]
+  returns           ReturnRequest[]   @relation("OrderReturns")
+  exchangeFor       ReturnRequest?    @relation("ExchangeOrder")
+  refunds           Refund[]
+  couponRedemption  CouponRedemption?
 }
 
 model OrderItem {
@@ -197,10 +206,13 @@ model OrderItem {
   gstRate        Float?
   qty            Int
   price          Float
+  /// Share of the order coupon discount on this line (rupees, whole line)
+  discount       Float           @default(0)
   wholesalePrice Float           @default(0)
   order          Order           @relation(fields: [orderId], references: [id])
   product        Product         @relation(fields: [productId], references: [id])
   variant        ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  returnItems    ReturnItem[]
 }
 
 model CartItem {
@@ -386,4 +398,138 @@ model OtpChallenge {
   createdAt  DateTime  @default(now())
 
   @@index([mobile, createdAt])
+}
+
+enum ReturnPolicy {
+  RETURNABLE
+  EXCHANGE_ONLY
+  NON_RETURNABLE
+}
+
+enum ReturnType {
+  RETURN
+  EXCHANGE
+}
+
+enum ReturnStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  PICKUP_BOOKED
+  RECEIVED
+  REFUNDED
+  EXCHANGED
+  CLOSED
+}
+
+/// A customer's request to return or exchange items from a delivered order.
+model ReturnRequest {
+  id              String       @id @default(cuid())
+  orderId         String
+  userId          String
+  type            ReturnType
+  status          ReturnStatus @default(REQUESTED)
+  reason          String
+  comment         String?
+  images          String[]
+  /// UPI ID for refunding a Cash on Delivery order
+  refundUpi       String?
+  /// Amount to refund (set when approved; owner can change it)
+  refundAmount    Float?
+  ownerNote       String?
+  /// Reverse pickup booked through Shiprocket
+  srOrderId       String?
+  srShipmentId    String?
+  awbCode         String?
+  courierName     String?
+  /// Replacement order created for an exchange
+  exchangeOrderId String?      @unique
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  order           Order        @relation("OrderReturns", fields: [orderId], references: [id])
+  exchangeOrder   Order?       @relation("ExchangeOrder", fields: [exchangeOrderId], references: [id])
+  items           ReturnItem[]
+  refunds         Refund[]
+
+  @@index([orderId])
+  @@index([status, createdAt])
+}
+
+model ReturnItem {
+  id                String        @id @default(cuid())
+  returnRequestId   String
+  orderItemId       String
+  qty               Int
+  /// For exchanges: the size/colour the customer wants instead
+  exchangeVariantId String?
+  /// Put back into stock when received
+  restocked         Boolean       @default(false)
+  returnRequest     ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+  orderItem         OrderItem     @relation(fields: [orderItemId], references: [id])
+}
+
+enum RefundMethod {
+  RAZORPAY
+  MANUAL
+}
+
+/// Money sent back to a customer (Razorpay refund to the original payment, or a manual UPI/bank transfer).
+model Refund {
+  id               String         @id @default(cuid())
+  orderId          String
+  returnRequestId  String?
+  amount           Float
+  method           RefundMethod
+  /// PENDING, PROCESSED or FAILED
+  status           String
+  razorpayRefundId String?        @unique
+  /// UTR / reference for manual refunds
+  reference        String?
+  note             String?
+  createdAt        DateTime       @default(now())
+  order            Order          @relation(fields: [orderId], references: [id])
+  returnRequest    ReturnRequest? @relation(fields: [returnRequestId], references: [id])
+
+  @@index([orderId])
+}
+
+enum CouponType {
+  PERCENT
+  FLAT
+}
+
+model Coupon {
+  id             String             @id @default(cuid())
+  /// Stored upper-case, e.g. WELCOME10
+  code           String             @unique
+  description    String?
+  type           CouponType
+  /// Percent (1-90) or rupees off
+  value          Float
+  /// Cap for percent coupons, in rupees
+  maxDiscount    Float?
+  minOrderValue  Float              @default(0)
+  startsAt       DateTime?
+  endsAt         DateTime?
+  /// Total uses allowed (null = unlimited)
+  usageLimit     Int?
+  perUserLimit   Int                @default(1)
+  firstOrderOnly Boolean            @default(false)
+  isActive       Boolean            @default(true)
+  createdAt      DateTime           @default(now())
+  redemptions    CouponRedemption[]
+}
+
+model CouponRedemption {
+  id        String   @id @default(cuid())
+  couponId  String
+  userId    String
+  orderId   String   @unique
+  discount  Float
+  createdAt DateTime @default(now())
+  coupon    Coupon   @relation(fields: [couponId], references: [id])
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([couponId])
+  @@index([userId])
 }
