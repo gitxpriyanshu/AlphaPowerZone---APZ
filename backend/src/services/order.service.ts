@@ -123,10 +123,14 @@ export const orderService = {
   },
 
   /** Customer cancel: allowed before the order ships. */
-  cancelOrder: async (userId: string, orderId: string) => {
+  /** userId null = the request was authorised by a signed link (COD confirmation message) instead of a login. */
+  cancelOrder: async (userId: string | null, orderId: string, via = 'customer') => {
     const cancelled = await prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
-      if (!order || order.userId !== userId) throw new ApiError(404, 'Order not found');
+      if (!order || (userId !== null && order.userId !== userId)) throw new ApiError(404, 'Order not found');
+      if (order.srOrderId) {
+        throw new ApiError(400, 'Your order is already packed for the courier and can\'t be cancelled online. Please contact support.');
+      }
 
       if (!['PENDING', 'CONFIRMED'].includes(order.status)) {
         throw new ApiError(400, `Order is already ${order.status.toLowerCase()} and can't be cancelled online. Please contact support.`);
@@ -139,8 +143,8 @@ export const orderService = {
       const notes = appendNote(
         order.notes,
         order.paymentStatus === 'PAID'
-          ? 'Cancelled by customer - prepaid, refund pending.'
-          : 'Cancelled by customer.'
+          ? `Cancelled by ${via} - prepaid, refund pending.`
+          : `Cancelled by ${via}.`
       );
 
       const updated = await tx.order.update({

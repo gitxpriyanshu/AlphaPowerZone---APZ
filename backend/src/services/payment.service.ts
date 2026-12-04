@@ -30,6 +30,8 @@ export const checkoutSchema = z.object({
       )
       .min(1, 'Cart is empty')
       .max(50, 'Too many items in cart'),
+    /** Customer ticked "send me order updates on WhatsApp". */
+    notifyWhatsapp: z.boolean().optional(),
   }),
 });
 

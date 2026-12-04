@@ -9,21 +9,25 @@ datasource db {
 }
 
 model User {
-  id             String          @id @default(cuid())
-  name           String
-  email          String          @unique
-  password       String
-  phone          String?
-  avatar         String?
-  isVerified     Boolean         @default(false)
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  addresses      Address[]
-  cart           CartItem[]
-  fitnessProfile FitnessProfile?
-  orders         Order[]
-  reviews        Review[]
-  wishlist       WishlistItem[]
+  id               String          @id @default(cuid())
+  name             String
+  email            String          @unique
+  /// Null for accounts created with mobile OTP (no password)
+  password         String?
+  phone            String?
+  /// Mobile number verified by OTP, as 10 digits (e.g. 9876543210). Used for OTP login.
+  mobile           String?         @unique
+  mobileVerifiedAt DateTime?
+  avatar           String?
+  isVerified       Boolean         @default(false)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  addresses        Address[]
+  cart             CartItem[]
+  fitnessProfile   FitnessProfile?
+  orders           Order[]
+  reviews          Review[]
+  wishlist         WishlistItem[]
 }
 
 model Address {
@@ -166,6 +170,10 @@ model Order {
   pickupScheduledAt DateTime?
   shippedAt         DateTime?
   deliveredAt       DateTime?
+  /// Customer agreed at checkout to get order updates on WhatsApp
+  notifyWhatsapp    Boolean           @default(false)
+  /// Set when the customer confirms a Cash on Delivery order from the link we send
+  codConfirmedAt    DateTime?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
   address           Address           @relation(fields: [addressId], references: [id])
@@ -364,4 +372,18 @@ model ShipmentEvent {
   order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId, eventAt])
+}
+
+/// A one-time password sent to a mobile number. Only a hash of the code is stored.
+model OtpChallenge {
+  id         String    @id @default(cuid())
+  mobile     String
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  ip         String?
+  createdAt  DateTime  @default(now())
+
+  @@index([mobile, createdAt])
 }

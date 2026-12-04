@@ -58,6 +58,21 @@ const envSchema = z.object({
   DEFAULT_PACKAGE_CM: z.string().regex(/^\d+(\.\d+)?x\d+(\.\d+)?x\d+(\.\d+)?$/).default('25x20x10'),
   /** Optional cap on Cash on Delivery order value (RTO risk), in rupees. */
   COD_MAX_ORDER_VALUE: z.coerce.number().positive().optional(),
+
+  // SMS + WhatsApp through MSG91 (control.msg91.com). Each feature is off until its template is set.
+  MSG91_AUTHKEY: z.string().optional(),
+  MSG91_BASE_URL: z.string().url().default('https://control.msg91.com/api/v5'),
+  /** DLT-approved SMS template (MSG91 "template id") for login codes. Use ##var1## (or ##otp##) for the code. */
+  MSG91_OTP_TEMPLATE_ID: z.string().optional(),
+  /** Your WhatsApp Business number connected in MSG91, with country code, e.g. 919876543210. */
+  MSG91_WA_NUMBER: z.string().optional(),
+  /** Approved WhatsApp template names (see docs/whatsapp-templates.md for the text and variables). */
+  WA_TPL_ORDER_CONFIRMED: z.string().optional(),
+  WA_TPL_COD_CONFIRM: z.string().optional(),
+  WA_TPL_ORDER_SHIPPED: z.string().optional(),
+  WA_TPL_ORDER_DELIVERED: z.string().optional(),
+  WA_TPL_ORDER_CANCELLED: z.string().optional(),
+  WA_TPL_LANGUAGE: z.string().default('en'),
 });
 
 // Treat empty values (e.g. `SMTP_PORT=` copied from .env.example) as not set.

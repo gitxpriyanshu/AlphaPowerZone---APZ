@@ -41,7 +41,9 @@ export const loginRateLimiter = rateLimit({
   limit: 10,
   keyGenerator: (req: Request) => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    return email ? `email:${email}` : `ip:${ip(req)}`;
+    const mobile = typeof req.body?.mobile === 'string' ? req.body.mobile.replace(/\D/g, '').slice(-10) : '';
+    // OTP requests are limited per number; password logins per email; anything else per IP.
+    return mobile ? `mobile:${mobile}` : email ? `email:${email}` : `ip:${ip(req)}`;
   },
   handler: jsonHandler('Too many login attempts, please try again after 15 minutes'),
 });
@@ -87,3 +89,15 @@ export const aiRateLimiter = rateLimit({
 
 /** @deprecated kept so older imports compile; same as userRateLimiter. */
 export const authRateLimiter = userRateLimiter;
+
+/**
+ * OTP sending per IP (on top of the per-number limit), so one client can't fire codes at
+ * thousands of numbers ("SMS pumping" fraud runs up the SMS bill).
+ */
+export const otpSendIpLimiter = rateLimit({
+  ...base,
+  windowMs: 60 * 60 * 1000,
+  limit: 20,
+  keyGenerator: (req: Request) => `otp-ip:${ip(req)}`,
+  handler: jsonHandler('Too many codes requested from this network. Please try again later.'),
+});

@@ -53,6 +53,16 @@ const ShippingPanel: React.FC<Props> = ({ order, onChanged }) => {
     <div className="space-y-4">
       <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-brand-accent">Shipping</h4>
 
+      {order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID' && !['CANCELLED', 'REFUNDED'].includes(order.status) && (
+        order.codConfirmedAt ? (
+          <p className="text-[11px] font-black text-emerald-600">COD confirmed by customer · {fmt(order.codConfirmedAt)}</p>
+        ) : (
+          <p className="text-[11px] font-black text-amber-600">
+            COD not confirmed by the customer yet. Unconfirmed COD orders are returned more often; consider calling before shipping.
+          </p>
+        )
+      )}
+
       {order.awbCode ? (
         <div className="p-4 bg-brand-background/50 border border-brand-border rounded-brand-2xl space-y-2 text-xs">
           <p className="font-black uppercase">{order.courierName || 'Courier'} · AWB <span className="font-mono select-all">{order.awbCode}</span></p>

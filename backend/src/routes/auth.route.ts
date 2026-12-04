@@ -1,9 +1,10 @@
 import { Router } from 'express';
+import { sendOtp, verifyOtp } from '../controllers/otp.controller.js';
 import { register, login, refreshAccessToken, getProfile, updateProfile } from '../controllers/auth.controller.js';
 import { verifyJWT } from '../middlewares/auth.middleware.js';
 import { validate } from '../middlewares/validate.middleware.js';
 import { z } from 'zod';
-import { loginRateLimiter, userRateLimiter } from '../middlewares/rateLimit.middleware.js';
+import { loginRateLimiter, userRateLimiter, otpSendIpLimiter } from '../middlewares/rateLimit.middleware.js';
 
 const router = Router();
 
@@ -35,6 +36,9 @@ router.post('/signup', loginRateLimiter, validate(registerSchema), register); //
 router.post('/login', loginRateLimiter, validate(loginSchema), login);
 router.post('/signin', loginRateLimiter, validate(loginSchema), login); // Alias for frontend compatibility
 router.post('/refresh-token', loginRateLimiter, refreshAccessToken);
+// Mobile OTP login / sign-up (and adding a mobile to a logged-in account)
+router.post('/otp/send', otpSendIpLimiter, loginRateLimiter, sendOtp);
+router.post('/otp/verify', loginRateLimiter, verifyOtp);
 router.get('/me', verifyJWT, getProfile);
 router.patch('/update-profile', verifyJWT, userRateLimiter, validate(updateProfileSchema), updateProfile);
 
