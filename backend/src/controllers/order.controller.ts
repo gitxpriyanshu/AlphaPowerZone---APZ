@@ -6,6 +6,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { OrderStatus } from '@prisma/client';
 import prisma from '../config/database.js';
 import { renderInvoicePdf } from '../services/invoice.service.js';
+import { codStatus, codRespond } from '../services/cod.service.js';
 
 export const getMyOrders = asyncHandler(async (req: Request, res: Response) => {
   const result = await orderService.getUserOrders(req.user!.id!);
@@ -51,4 +52,16 @@ export const downloadInvoice = asyncHandler(async (req: Request, res: Response) 
   res.setHeader('Content-Disposition', `inline; filename="Invoice-${invoiceNumber.replace(/[^\w-]+/g, '-')}.pdf"`);
   res.setHeader('Cache-Control', 'private, no-store');
   return res.send(buffer);
+});
+
+export const getCodConfirmation = asyncHandler(async (req: Request, res: Response) => {
+  const result = await codStatus(req.params.id as string, String(req.query.t || ''));
+  return res.status(200).json(new ApiResponse(200, result, 'ok'));
+});
+
+export const respondCodConfirmation = asyncHandler(async (req: Request, res: Response) => {
+  const action = req.body?.action;
+  if (action !== 'confirm' && action !== 'cancel') throw new ApiError(400, 'Choose confirm or cancel');
+  const result = await codRespond(req.params.id as string, String(req.body?.token || ''), action);
+  return res.status(200).json(new ApiResponse(200, result, action === 'confirm' ? 'Order confirmed. Thank you!' : 'Order cancelled'));
 });

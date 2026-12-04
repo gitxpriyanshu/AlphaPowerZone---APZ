@@ -15,6 +15,7 @@ const ProductDetail = lazy(() => import('@pages/ProductDetail'));
 const Cart = lazy(() => import('@pages/Cart'));
 const Checkout = lazy(() => import('@pages/Checkout'));
 const OrderConfirmation = lazy(() => import('@pages/OrderConfirmation'));
+const CodConfirm = lazy(() => import('@pages/CodConfirm'));
 const Profile = lazy(() => import('@pages/Profile'));
 const Wishlist = lazy(() => import('@pages/Wishlist'));
 const FitnessAI = lazy(() => import('@pages/FitnessAI'));
@@ -138,6 +139,7 @@ const App: React.FC = () => {
                       <Route path="/cart" element={<Cart />} />
                       <Route path="/wishlist" element={<Wishlist />} />
                       <Route path="/track-order" element={<TrackOrderEntry />} />
+                      <Route path="/cod-confirm/:id" element={<CodConfirm />} />
                       <Route path="/orders/:id/tracking" element={<OrderTracking />} />
 
                       {/* Protected User Routes (login required) */}

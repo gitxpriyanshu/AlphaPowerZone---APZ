@@ -9,6 +9,9 @@ const router = Router();
 // User routes
 router.get('/my-orders', verifyJWT, userRateLimiter, orderController.getMyOrders);
 router.post('/track-guest', publicRateLimiter, orderController.trackGuestOrder);
+// COD confirmation link from WhatsApp/email (signed token, no login needed)
+router.get('/:id/cod-confirmation', publicRateLimiter, orderController.getCodConfirmation);
+router.post('/:id/cod-confirmation', publicRateLimiter, orderController.respondCodConfirmation);
 router.get('/:id/tracking', verifyJWT, userRateLimiter, orderController.getOrderDetails);
 router.post('/:id/cancel', verifyJWT, userRateLimiter, orderController.cancelOrder);
 // Invoice PDF: the owner (owner token) or the customer who placed the order.

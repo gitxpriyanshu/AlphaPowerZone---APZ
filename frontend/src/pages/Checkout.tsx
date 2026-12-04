@@ -35,6 +35,8 @@ const Checkout: React.FC = () => {
   const [isAddingAddress, setIsAddingAddress] = useState(false);
   const [orderConfirmedData, setOrderConfirmedData] = useState<any>(null);
   const [isCodLoading, setIsCodLoading] = useState(false);
+  // Opt-in for WhatsApp order updates (sent to the delivery phone number).
+  const [notifyWhatsapp, setNotifyWhatsapp] = useState(true);
   const [newAddress, setNewAddress] = useState({ name: '', phone: '', line1: '', line2: '', pincode: '', city: '', state: '', isDefault: false });
 
   const subtotal = getTotal();
@@ -143,7 +145,8 @@ const Checkout: React.FC = () => {
         variantId: i.variant?.id,
         qty: i.quantity
       })),
-      addressId: selectedAddressId
+      addressId: selectedAddressId,
+      notifyWhatsapp,
     };
 
     if (paymentMethod === 'razorpay') {
@@ -377,6 +380,19 @@ const Checkout: React.FC = () => {
                       Our couriers don't deliver to PIN {selectedPincode} yet. Please choose another address.
                     </p>
                   )}
+
+                  <label className="flex items-start gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="mt-1 w-4 h-4 accent-brand-accent"
+                      checked={notifyWhatsapp}
+                      onChange={(e) => setNotifyWhatsapp(e.target.checked)}
+                    />
+                    <span className="text-sm text-brand-text-secondary">
+                      Send order updates on WhatsApp to{' '}
+                      <b>{addresses?.find((a: any) => a.id === selectedAddressId)?.phone || 'my delivery number'}</b>
+                    </span>
+                  </label>
 
                   <div className="bg-brand-accent-light p-6 rounded-brand-xl flex gap-4">
                     <Info className="text-brand-accent flex-shrink-0" size={20} />

@@ -2,6 +2,8 @@ import nodemailer, { Transporter } from 'nodemailer';
 import prisma from '../config/database.js';
 import { env } from '../config/env.js';
 import { renderInvoicePdf, isInvoiceable } from './invoice.service.js';
+import { isWhatsAppConfigured, sendWhatsAppTemplate } from './msg91.service.js';
+import { codConfirmLink } from './cod.service.js';
 
 /**
  * Order emails. Sending never blocks or fails the request that triggered it: events are
@@ -73,6 +75,11 @@ const templates: Record<OrderEvent, (o: LoadedOrder) => { subject: string; html:
     html: layout(
       `Thanks, ${o.user.name}! Your order is confirmed.`,
       `<p>Order <b>#${shortId(o)}</b> · ${o.paymentMethod === 'COD' ? `Cash on Delivery: please keep ${rs(o.total)} ready.` : 'Paid online.'}</p>
+${
+  o.paymentMethod === 'COD' && o.paymentStatus !== 'PAID' && siteUrl()
+    ? `<p><a href="${esc(codConfirmLink(o.id))}" style="display:inline-block;background:#111;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Confirm my COD order</a><br><span style="color:#777;font-size:12px">We ship COD orders faster once you confirm.</span></p>`
+    : ''
+}
 ${itemsTable(o)}
 <p style="font-size:14px">Delivering to: ${esc(o.address.name)}, ${esc(o.address.line1)}, ${esc(o.address.city)}, ${esc(o.address.state)} - ${esc(o.address.pincode)}</p>
 ${trackLink(o)}<p style="color:#777;font-size:12px">Your invoice is attached.</p>`
@@ -97,11 +104,50 @@ ${trackLink(o)}<p style="color:#777;font-size:12px">Your invoice is attached.</p
   }),
 };
 
-const log = (data: { orderId?: string; template: string; recipient: string; status: 'SENT' | 'FAILED' | 'SKIPPED'; error?: string }) =>
+const log = (data: { orderId?: string; template: string; recipient: string; status: 'SENT' | 'FAILED' | 'SKIPPED'; error?: string; channel?: string }) =>
   prisma.notificationLog.create({ data: { channel: 'email', ...data } }).catch((e) => console.error('[notify] log failed', e));
 
-const alreadySent = async (orderId: string, template: string) =>
-  !!(await prisma.notificationLog.findFirst({ where: { orderId, template, status: 'SENT' } }));
+const alreadySent = async (orderId: string, template: string, channel = 'email') =>
+  !!(await prisma.notificationLog.findFirst({ where: { orderId, template, status: 'SENT', channel } }));
+
+/**
+ * WhatsApp message for an event, only if the customer opted in and the matching approved
+ * template is configured. Variables are positional and must match docs/whatsapp-templates.md.
+ */
+const whatsappFor = (o: LoadedOrder, event: OrderEvent): { template?: string; vars: string[]; key: string } => {
+  const first = o.address.name.split(' ')[0];
+  const track = siteUrl() ? `${siteUrl()}/orders/${o.id}/tracking` : '';
+  const amount = rs(o.total);
+  switch (event) {
+    case 'ORDER_CONFIRMED':
+      return o.paymentMethod === 'COD' && o.paymentStatus !== 'PAID'
+        ? { key: 'WA_COD_CONFIRM', template: env.WA_TPL_COD_CONFIRM, vars: [first, shortId(o), amount, codConfirmLink(o.id)] }
+        : { key: 'WA_ORDER_CONFIRMED', template: env.WA_TPL_ORDER_CONFIRMED, vars: [first, shortId(o), amount, track] };
+    case 'ORDER_SHIPPED':
+      return { key: 'WA_ORDER_SHIPPED', template: env.WA_TPL_ORDER_SHIPPED, vars: [first, shortId(o), o.courierName || 'our courier partner', o.awbCode || '-', o.trackingUrl || track] };
+    case 'ORDER_DELIVERED':
+      return { key: 'WA_ORDER_DELIVERED', template: env.WA_TPL_ORDER_DELIVERED, vars: [first, shortId(o)] };
+    case 'ORDER_CANCELLED':
+      return { key: 'WA_ORDER_CANCELLED', template: env.WA_TPL_ORDER_CANCELLED, vars: [first, shortId(o)] };
+  }
+};
+
+const sendWhatsApp = async (o: LoadedOrder, event: OrderEvent) => {
+  if (!o.notifyWhatsapp) return;
+  const { template, vars, key } = whatsappFor(o, event);
+  if (await alreadySent(o.id, key, 'whatsapp')) return;
+  const recipient = o.address.phone;
+  if (!template || !isWhatsAppConfigured()) {
+    await log({ orderId: o.id, template: key, recipient, status: 'SKIPPED', channel: 'whatsapp' });
+    return;
+  }
+  try {
+    await sendWhatsAppTemplate(template, recipient, vars);
+    await log({ orderId: o.id, template: key, recipient, status: 'SENT', channel: 'whatsapp' });
+  } catch (e: any) {
+    await log({ orderId: o.id, template: key, recipient, status: 'FAILED', channel: 'whatsapp', error: String(e?.message || e).slice(0, 500) });
+  }
+};
 
 const send = async (to: string, subject: string, html: string, attachments?: nodemailer.SendMailOptions['attachments']) => {
   const t = getTransporter();
@@ -130,6 +176,8 @@ const handleEvent = async (orderId: string, event: OrderEvent) => {
       await log({ orderId, template: event, recipient: order.user.email, status: 'FAILED', error: String(e?.message || e).slice(0, 500) });
     }
   }
+
+  await sendWhatsApp(order, event);
 
   // Owner alert for every new confirmed order
   if (event === 'ORDER_CONFIRMED' && env.OWNER_NOTIFY_EMAIL && !(await alreadySent(orderId, 'OWNER_NEW_ORDER'))) {

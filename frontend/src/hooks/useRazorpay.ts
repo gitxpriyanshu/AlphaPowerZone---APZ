@@ -14,6 +14,7 @@ interface RazorpayResponse {
 interface PaymentOptions {
   cartItems: { productId: string; variantId?: string; qty: number }[];
   addressId: string;
+  notifyWhatsapp?: boolean;
 }
 
 declare global {

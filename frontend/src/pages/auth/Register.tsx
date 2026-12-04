@@ -40,9 +40,9 @@ const Register: React.FC = () => {
         <title>Register | AlphaPowerZone</title>
       </Helmet>
 
-      <div className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-3xl p-8 shadow-2xl">
+      <div className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-3xl p-6 sm:p-8 shadow-2xl">
         <div className="text-center mb-10">
-          <h1 className="text-4xl font-black text-white uppercase italic tracking-tighter">
+          <h1 className="text-3xl sm:text-4xl font-black text-white uppercase italic tracking-tighter break-words">
             Join the <span className="text-orange-600">Squad</span>
           </h1>
           <p className="text-zinc-500 mt-2">Start your elite fitness transformation today</p>
@@ -87,6 +87,10 @@ const Register: React.FC = () => {
             Create Account
           </Button>
         </form>
+
+        <Link to="/login?mode=otp" className="block text-center mt-6 text-sm text-orange-600 font-bold hover:underline">
+          Or sign up with your mobile number (no password)
+        </Link>
 
         <p className="text-center mt-8 text-zinc-500">
           Already have an account?{' '}
