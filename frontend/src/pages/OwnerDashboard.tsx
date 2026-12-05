@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import SettingsPanel from '@components/admin/SettingsPanel';
 import CustomersPanel from '@components/admin/CustomersPanel';
+import QuestionsPanel from '@components/admin/QuestionsPanel';
+import SizeChartsPanel from '@components/admin/SizeChartsPanel';
+import { useQuery } from '@tanstack/react-query';
 import Pager from '@components/admin/Pager';
 import { useDebounce } from '@hooks/useDebounce';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -41,7 +44,7 @@ import {
   FiPackage,
   FiEdit3,
   FiTrash2,
-  FiDownload, FiFileText } from 'react-icons/fi';
+  FiDownload, FiFileText, FiHelpCircle, FiMaximize2 } from 'react-icons/fi';
 import { FaIndianRupeeSign } from "react-icons/fa6";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useAuth } from '../context/AuthContext';
@@ -407,13 +410,22 @@ const OwnerDashboard = () => {
 
   const handleLogout = async () => { await logout(); navigate('/owner/login'); };
 
+  // Waiting product questions (badge on the Questions tab), checked every 2 minutes.
+  const answersQuestions = can('customers') || can('catalog');
+  const { data: questionCount } = useQuery<number>({
+    queryKey: ['admin-question-count'],
+    queryFn: async () => (await axiosInstance.get('/questions/admin/count', { silent: true } as any)).data.data.pending,
+    enabled: answersQuestions && !admin?.mustChangePassword,
+    refetchInterval: 120_000,
+  });
+
   if (loading && !metrics) return (<div className="h-screen w-full flex items-center justify-center bg-brand-background"><Spinner size="lg" /></div>);
 
   const rupees = (n: number) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
   const stats = [
     { id: 1, label: 'Sales (all orders)', value: rupees(metrics?.totalSales), icon: FaIndianRupeeSign, color: 'text-emerald-500', bg: 'bg-emerald-500/10', tab: 'orders' },
     { id: 2, label: 'Money received', value: rupees(metrics?.totalRevenue), icon: FaIndianRupeeSign, color: 'text-emerald-500', bg: 'bg-emerald-500/10', hint: 'Online payments + COD collected' },
-    { id: 3, label: 'Sales this month', value: rupees(metrics?.revenueThisMonth), icon: FiTrendingUp, color: 'text-brand-accent', bg: 'bg-brand-accent/10', hint: `${metrics?.ordersThisMonth || 0} orders` },
+    { id: 3, label: 'Sales this month', value: rupees(metrics?.revenueThisMonth), icon: FiTrendingUp, color: 'text-brand-accent', bg: 'bg-brand-accent/10', hint: `${metrics?.ordersThisMonth || 0} ${metrics?.ordersThisMonth === 1 ? 'order' : 'orders'}` },
     ...(can('costs') ? [{ id: 4, label: 'Profit (delivered)', value: rupees(metrics?.totalProfit), icon: FiActivity, color: 'text-blue-400', bg: 'bg-blue-400/10' }] : []),
     { id: 5, label: 'Orders to ship', value: String(metrics?.toShip ?? 0), icon: FiClock, color: 'text-orange-500', bg: 'bg-orange-500/10', tab: 'orders', status: 'CONFIRMED' },
     { id: 6, label: 'Delivered', value: String(metrics?.delivered ?? 0), icon: FiCheckCircle, color: 'text-emerald-500', bg: 'bg-emerald-500/10', tab: 'orders', status: 'DELIVERED' },
@@ -422,27 +434,29 @@ const OwnerDashboard = () => {
   ] as { id: number; label: string; value: string; icon: any; color: string; bg: string; tab?: string; status?: string; hint?: string }[];
 
 
-  const allNavItems: { id: string; label: string; icon: any; perm: Permission }[] = [
+  const allNavItems: { id: string; label: string; icon: any; perm: Permission; alsoPerm?: Permission; badge?: number }[] = [
     { id: 'overview', label: 'Overview', icon: FiGrid, perm: 'reports' },
     { id: 'products', label: 'Products', icon: FiBox, perm: 'catalog' },
     { id: 'categories', label: 'Categories', icon: FiLayers, perm: 'catalog' },
     { id: 'brands', label: 'Brands', icon: FiTag, perm: 'catalog' },
+    { id: 'sizecharts', label: 'Size charts', icon: FiMaximize2, perm: 'catalog' },
     { id: 'orders', label: 'Orders', icon: FiShoppingBag, perm: 'orders' },
     { id: 'returns', label: 'Returns', icon: FiRefreshCw, perm: 'returns' },
     { id: 'coupons', label: 'Coupons', icon: FiPercent, perm: 'coupons' },
     { id: 'customers', label: 'Customers', icon: FiUsers, perm: 'customers' },
+    { id: 'questions', label: 'Questions', icon: FiHelpCircle, perm: 'customers', alsoPerm: 'catalog', badge: questionCount || 0 },
     { id: 'gst', label: 'GST Report', icon: FiFileText, perm: 'reports' },
     { id: 'staff', label: 'Staff', icon: FiUsers, perm: 'staff' },
     { id: 'activity', label: 'Activity', icon: FiActivity, perm: 'staff' },
     { id: 'settings', label: 'Settings', icon: FiSettings, perm: 'staff' },
   ];
-  const navItems = allNavItems.filter((i) => can(i.perm));
+  const navItems = allNavItems.filter((i) => can(i.perm) || (i.alsoPerm && can(i.alsoPerm)));
 
   // Shared by the desktop sidebar (lg+) and the mobile drawer (below lg).
   const renderSidebarContent = (showLabels: boolean, onNavigate?: () => void) => (
     <div className="flex flex-col h-full py-8">
       <div className="px-6 mb-12 flex items-center gap-4"><div className="w-10 h-10 bg-brand-accent rounded-brand-lg flex items-center justify-center shadow-brand-lg shadow-brand-accent/20"><span className="font-black italic text-brand-background text-xl">APZ</span></div>{showLabels && <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="font-black italic uppercase tracking-tighter text-xl">Owner Portal</motion.span>}</div>
-      <nav className="flex-1 px-4 space-y-2 overflow-y-auto">{navItems.map((item) => (<button key={item.id} onClick={() => { setActiveTab(item.id); onNavigate?.(); }} className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-brand-xl transition-all duration-300 ${activeTab === item.id ? 'bg-brand-accent text-brand-background font-black shadow-brand-lg shadow-brand-accent/10' : 'text-brand-text-muted hover:bg-brand-surface-alt hover:text-brand-text-primary'}`}><item.icon className="w-5 h-5 flex-shrink-0" />{showLabels && <span className="text-xs uppercase tracking-widest font-black">{item.label}</span>}</button>))} </nav>
+      <nav className="flex-1 px-4 space-y-2 overflow-y-auto">{navItems.map((item) => (<button key={item.id} onClick={() => { setActiveTab(item.id); onNavigate?.(); }} className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-brand-xl transition-all duration-300 ${activeTab === item.id ? 'bg-brand-accent text-brand-background font-black shadow-brand-lg shadow-brand-accent/10' : 'text-brand-text-muted hover:bg-brand-surface-alt hover:text-brand-text-primary'}`}><span className="relative flex-shrink-0"><item.icon className="w-5 h-5" />{!!item.badge && !showLabels && <span className="absolute -top-1.5 -right-1.5 w-2.5 h-2.5 rounded-full bg-brand-error" aria-hidden="true" />}</span>{showLabels && <span className="text-xs uppercase tracking-widest font-black">{item.label}</span>}{!!item.badge && showLabels && <span className="ml-auto min-w-6 px-1.5 py-0.5 rounded-full bg-brand-error text-white text-[10px] font-black text-center" aria-label={`${item.badge} waiting`}>{item.badge > 99 ? '99+' : item.badge}</span>}</button>))} </nav>
       <div className="px-4 pt-4 border-t border-brand-border">{showLabels && admin && (<div className="px-4 pb-3"><p className="text-xs font-black truncate">{admin.name}</p><p className="text-[10px] font-black uppercase tracking-widest text-brand-accent">{admin.roleLabel || 'Owner'}</p><button onClick={() => setChangingPassword(true)} className="mt-1 text-[10px] font-bold text-brand-text-muted underline">Change password</button></div>)}<button onClick={handleLogout} className="w-full flex items-center gap-4 px-4 py-3.5 rounded-brand-xl text-brand-error hover:bg-brand-error/10 transition-all duration-300"><FiLogOut className="w-5 h-5" />{showLabels && <span className="text-xs uppercase tracking-widest font-black">Log Out</span>}</button></div>
     </div>
   );
@@ -725,6 +739,8 @@ const OwnerDashboard = () => {
             {activeTab === 'returns' && (<motion.div key="returns" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><ReturnsManager /></motion.div>)}
             {activeTab === 'coupons' && (<motion.div key="coupons" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><CouponManager /></motion.div>)}
             {activeTab === 'brands' && (<motion.div key="brands" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><BrandManager brands={brands} onChanged={fetchBrands} /></motion.div>)}
+            {activeTab === 'questions' && (<motion.div key="questions" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><QuestionsPanel /></motion.div>)}
+            {activeTab === 'sizecharts' && (<motion.div key="sizecharts" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><SizeChartsPanel /></motion.div>)}
             {activeTab === 'customers' && (<motion.div key="customers" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><CustomersPanel search={debouncedSearch} onOpen={setSelectedCustomer} /></motion.div>)}
             {activeTab === 'orders' && (
               <motion.div key="orders" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl">

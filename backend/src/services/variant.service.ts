@@ -116,6 +116,9 @@ export const productInputSchema = z.object({
   gstRate: z.coerce.number().min(0, 'GST rate must be 0 or more').max(40, 'GST rate must be 40% or less').optional().nullable(),
   weightGrams: z.coerce.number().int('Weight must be whole grams').min(1).max(100_000).optional().nullable(),
   returnPolicy: z.enum(['RETURNABLE', 'EXCHANGE_ONLY', 'NON_RETURNABLE']).optional(),
+  /// A size chart picked for this product only ('' / null = use the category's chart)
+  sizeChartId: z.string().optional().nullable().transform((v) => (v ? v : null)),
+  fitNote: z.string().trim().max(160, 'Keep the fit note short (160 characters)').optional().nullable().transform((v) => (v ? v : null)),
   tags: z.array(z.string().max(40)).max(30).optional(),
   isActive: z.boolean().optional(),
   isFeatured: z.boolean().optional(),
