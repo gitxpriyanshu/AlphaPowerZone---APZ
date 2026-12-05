@@ -76,6 +76,8 @@ const envSchema = z.object({
   WA_TPL_ORDER_CANCELLED: z.string().optional(),
   /** Marketing template for abandoned-cart reminders (sent only to customers who turned on WhatsApp offers). */
   WA_TPL_CART_REMINDER: z.string().optional(),
+  /** Utility template for "back in stock" messages (sent only to customers who asked and gave their number). */
+  WA_TPL_BACK_IN_STOCK: z.string().optional(),
   WA_TPL_LANGUAGE: z.string().default('en'),
 
   /** Days after delivery during which customers can ask for a return/exchange. */
@@ -106,6 +108,13 @@ const envSchema = z.object({
   EXPIRY_MIN_SHELF_DAYS: z.coerce.number().int().min(0).max(365).default(30),
   EXPIRY_ALERT_DAYS: z.coerce.number().int().min(1).max(730).default(90),
   EXPIRY_AUTO_HIDE: z.enum(['true', 'false']).default('true'),
+
+  /** "Notify me when back in stock". Set to "false" to stop sending (requests are still saved). */
+  STOCK_ALERTS_ENABLED: z.enum(['true', 'false']).default('true'),
+  /** How often the job looks for items that are back in stock. */
+  STOCK_ALERT_CHECK_MINUTES: z.coerce.number().int().min(1).max(120).default(5),
+  /** Requests older than this are dropped without a message (the customer has likely moved on). */
+  STOCK_ALERT_EXPIRE_DAYS: z.coerce.number().int().min(7).max(365).default(90),
 
   /** Error tracking (sentry.io). Errors are only logged when unset. */
   SENTRY_DSN: z.string().url().optional(),

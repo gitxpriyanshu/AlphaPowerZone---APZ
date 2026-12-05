@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import SEO from '@components/layout/SEO';
 import { productJsonLd, productDescription } from '@utils/seo';
@@ -20,6 +20,7 @@ import { useWishlistStore } from '@store/wishlistStore';
 import toast from 'react-hot-toast';
 import { MAX_QTY_PER_ITEM } from '@store/cartStore';
 import DeliveryCheck from '@components/product/DeliveryCheck';
+import NotifyMe from '@components/product/NotifyMe';
 import { BUSINESS } from '@constants/business';
 import { AUDIENCE_LABELS } from '@typeDefs/product';
 import {
@@ -30,6 +31,8 @@ import {
 const ProductDetail: React.FC = () => {
   const { slug } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const linkedVariantId = searchParams.get('variant');
   const [activeImage, setActiveImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [selection, setSelection] = useState<Selection>({});
@@ -61,7 +64,9 @@ const ProductDetail: React.FC = () => {
 
   // Reset choices when moving to another product.
   useEffect(() => {
-    setSelection(defaultSelection(variants));
+    // A link to one option (e.g. from a back-in-stock message) opens with that option chosen.
+    const linked = linkedVariantId ? variants.find((v) => v.id === linkedVariantId) : undefined;
+    setSelection(linked ? Object.fromEntries(optionFieldsOf(variants).map((f) => [f, linked[f]!])) : defaultSelection(variants));
     setQuantity(1);
     setActiveImage(0);
   }, [variants]);
@@ -78,6 +83,7 @@ const ProductDetail: React.FC = () => {
   const mrp = selectedVariant ? selectedVariant.comparePrice : product.comparePrice;
   const stock = selectedVariant ? selectedVariant.stock : product.stock;
   const maxQty = Math.max(1, Math.min(MAX_QTY_PER_ITEM, stock));
+  const outOfStock = product.stock === 0 || (!!selectedVariant && stock <= 0);
   const images: string[] = selectedVariant?.images?.length ? selectedVariant.images : product.images;
 
   const choose = (field: OptionField, value: string) => {
@@ -337,7 +343,13 @@ const ProductDetail: React.FC = () => {
               </div>
             </div>
 
-            {/* CTAs */}
+            {/* CTAs (out of stock: ask to be told when it's back instead) */}
+            {outOfStock ? (
+              <NotifyMe
+                variantId={selectedVariant?.id}
+                pickFirst={missingOption ? OPTION_LABELS[missingOption].toLowerCase() : undefined}
+              />
+            ) : (
             <div className="flex flex-col gap-3">
               <Button 
                 onClick={handleAddToCart}
@@ -359,6 +371,7 @@ const ProductDetail: React.FC = () => {
                 Buy Now
               </Button>
             </div>
+            )}
           </div>
 
           <DeliveryCheck weightGrams={(product as any).weightGrams} />

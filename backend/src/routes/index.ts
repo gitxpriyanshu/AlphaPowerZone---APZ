@@ -18,6 +18,7 @@ import couponRoutes from './coupon.route.js';
 import returnRoutes from './return.route.js';
 import cartRoutes from './cart.route.js';
 import seoRoutes from './seo.route.js';
+import stockAlertRoutes from './stockAlert.route.js';
 import { sitemap } from '../controllers/seo.controller.js';
 
 const router = Router();
@@ -43,6 +44,7 @@ router.use('/logistics', logisticsRoutes);
 router.use('/coupons', couponRoutes);
 router.use('/returns', returnRoutes);
 router.use('/cart', cartRoutes);
+router.use('/stock-alerts', stockAlertRoutes);
 
 router.use('/seo', seoRoutes);
 router.get('/sitemap.xml', sitemap);

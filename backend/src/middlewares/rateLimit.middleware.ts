@@ -139,6 +139,16 @@ export const aiRateLimiter = rateLimit({
   handler: jsonHandler('You have generated several plans recently. Please try again in an hour.'),
 });
 
+/** "Notify me when back in stock" (no login needed): per IP. */
+export const stockAlertLimiter = rateLimit({
+  ...base,
+  store: new SharedStore('stock-alert'),
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  keyGenerator: (req: Request) => `stock-alert:${ip(req)}`,
+  handler: jsonHandler('Too many requests. Please try again later.'),
+});
+
 /** @deprecated kept so older imports compile; same as userRateLimiter. */
 export const authRateLimiter = userRateLimiter;
 
