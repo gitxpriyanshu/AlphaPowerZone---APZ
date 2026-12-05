@@ -74,6 +74,8 @@ const envSchema = z.object({
   WA_TPL_ORDER_SHIPPED: z.string().optional(),
   WA_TPL_ORDER_DELIVERED: z.string().optional(),
   WA_TPL_ORDER_CANCELLED: z.string().optional(),
+  /** Marketing template for abandoned-cart reminders (sent only to customers who turned on WhatsApp offers). */
+  WA_TPL_CART_REMINDER: z.string().optional(),
   WA_TPL_LANGUAGE: z.string().default('en'),
 
   /** Days after delivery during which customers can ask for a return/exchange. */
@@ -85,6 +87,16 @@ const envSchema = z.object({
   RETURN_STATE: z.string().optional(),
   RETURN_PINCODE: z.string().regex(/^\d{6}$/).optional(),
   RETURN_PHONE: z.string().optional(),
+
+  /** Abandoned-cart reminders (email, plus WhatsApp for customers who opted in). Set to "false" to stop them. */
+  CART_REMINDERS_ENABLED: z.enum(['true', 'false']).default('true'),
+  /** Minutes after the cart last changed before the first and second reminder. */
+  CART_REMINDER_FIRST_MINUTES: z.coerce.number().int().min(5).default(60),
+  CART_REMINDER_SECOND_MINUTES: z.coerce.number().int().min(10).default(24 * 60),
+  /** How often the reminder job checks for abandoned carts. */
+  CART_REMINDER_CHECK_MINUTES: z.coerce.number().int().min(1).max(120).default(10),
+  /** Optional coupon code mentioned in the second reminder (create it in the dashboard first). */
+  CART_REMINDER_COUPON: z.string().max(30).optional(),
 });
 
 // Treat empty values (e.g. `SMTP_PORT=` copied from .env.example) as not set.

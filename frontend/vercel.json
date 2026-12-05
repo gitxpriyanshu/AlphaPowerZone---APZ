@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://alphapowerzone-apz.onrender.com/api/:path*"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "https://alphapowerzone-apz.onrender.com/api/v1/sitemap.xml"
     },

@@ -84,7 +84,7 @@ const STATIC_PAGES: Record<string, { title: string; description: string }> = {
 };
 
 /** Pages bots should not index: carts, accounts, admin, one-off links. */
-const PRIVATE = /^\/(cart|checkout|profile|wishlist|login|register|owner|admin|orders|cod-confirm|fitness|tracker)(\/|$)/;
+const PRIVATE = /^\/(cart|checkout|profile|wishlist|login|register|owner|admin|orders|cod-confirm|fitness|tracker|unsubscribe)(\/|$)/;
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 

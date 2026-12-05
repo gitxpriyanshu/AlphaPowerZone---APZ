@@ -26,6 +26,7 @@ const Login = lazy(() => import('@pages/auth/Login'));
 const Register = lazy(() => import('@pages/auth/Register'));
 const LegalPage = lazy(() => import('@pages/legal/LegalPage'));
 const NotFound = lazy(() => import('@pages/NotFound'));
+const Unsubscribe = lazy(() => import('@pages/Unsubscribe'));
 
 // Admin Pages (Lazy)
 const AdminLayout = lazy(() => import('@components/layout/AdminLayout'));
@@ -41,6 +42,7 @@ import { useAuthStore } from '@store/authStore';
 import { useOwnerStore } from '@store/ownerStore';
 import { AuthProvider } from './context/AuthContext';
 import { DataProvider } from './context/DataContext';
+import { CartSync } from '@hooks/useCartSync';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -120,6 +122,7 @@ const App: React.FC = () => {
             <DataProvider>
               <Router>
                 <ToastProvider>
+                  <CartSync />
                   <Suspense fallback={
                   <div className="h-screen w-full flex items-center justify-center bg-brand-background">
                     <Spinner size="lg" />
@@ -140,6 +143,7 @@ const App: React.FC = () => {
                       <Route path="/wishlist" element={<Wishlist />} />
                       <Route path="/track-order" element={<TrackOrderEntry />} />
                       <Route path="/cod-confirm/:id" element={<CodConfirm />} />
+                      <Route path="/unsubscribe" element={<Unsubscribe />} />
                       <Route path="/orders/:id/tracking" element={<OrderTracking />} />
 
                       {/* Protected User Routes (login required) */}

@@ -67,6 +67,17 @@ Hi {{1}}, your order #{{2}} has been cancelled. If you paid online, the refund w
 
 1 first name · 2 order number
 
+### Cart reminder (Marketing category) → `WA_TPL_CART_REMINDER`
+
+Sent only to customers who switched on **WhatsApp offers** in Profile → Messages (that is the opt-in Meta requires for marketing messages). Submit it in the **Marketing** category, not Utility.
+
+```text
+Hi {{1}}, you left {{2}} item(s) worth {{3}} in your APZ cart. They're saved for you: {{4}}
+Reply STOP to stop these messages.
+```
+
+1 first name · 2 number of items · 3 cart total (e.g. ₹2,499) · 4 cart link
+
 ## Settings summary
 
 | Setting | What |
