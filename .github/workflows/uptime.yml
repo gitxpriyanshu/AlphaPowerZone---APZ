@@ -1,0 +1,34 @@
+name: Uptime check
+
+# Free fallback alert: every 30 minutes, check the shop and the API. If either is down
+# (after retries for a cold start), this run fails and GitHub emails you.
+# A dedicated monitor (UptimeRobot / Better Stack, 5-minute checks, phone alerts) is better;
+# see docs/operations.md. This only runs once you add a repository *variable* SITE_URL,
+# e.g. https://alpha-power-zone-apz.vercel.app (Settings → Secrets and variables → Actions → Variables).
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: vars.SITE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: API health (database included)
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 "${{ vars.SITE_URL }}/api/health" || true)
+            [ "$code" = "200" ] && { echo "API healthy"; exit 0; }
+            echo "Attempt $i: HTTP $code"; sleep 30
+          done
+          echo "::error::API health check failing (last HTTP $code)"; exit 1
+      - name: Shop home page
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "${{ vars.SITE_URL }}/")
+          [ "$code" = "200" ] || { echo "::error::Home page returned HTTP $code"; exit 1; }
+          echo "Home page OK"

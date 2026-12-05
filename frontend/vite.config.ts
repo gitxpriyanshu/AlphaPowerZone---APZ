@@ -8,6 +8,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  define: {
+    // Vercel sets VERCEL_GIT_COMMIT_SHA during builds.
+    __APP_VERSION__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || 'dev').slice(0, 7)),
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

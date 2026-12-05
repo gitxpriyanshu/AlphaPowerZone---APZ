@@ -1,0 +1,93 @@
+name: CI
+
+# Runs on every pull request and on pushes to main: type checks, the API tests against a
+# throwaway Postgres, and a production build of the shop. A red check means "don't merge yet".
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (types + API tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: apz_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Throwaway database inside the CI machine; the tests refuse to run against anything else.
+      DATABASE_URL: postgresql://postgres:ci-only-password@localhost:5432/apz_test
+      DIRECT_URL: postgresql://postgres:ci-only-password@localhost:5432/apz_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Type check
+        run: npm run typecheck
+      - name: Create tables
+        run: npx prisma db push --skip-generate
+      - name: API tests
+        run: npm test
+      - name: Security audit (report only)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+  frontend:
+    name: Frontend (types + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Type check
+        run: npm run type-check
+      - name: Production build
+        run: npm run build
+      - name: Security audit (report only)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+  ai-service:
+    name: AI service (syntax)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile all Python files
+        run: python -m compileall -q -x 'venv|__pycache__' ai-service

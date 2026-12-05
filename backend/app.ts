@@ -6,6 +6,7 @@ import compression from 'compression';
 import { env, allowedOrigins } from './src/config/env.js';
 import { errorMiddleware } from './src/middlewares/error.middleware.js';
 import prisma from './src/config/database.js';
+import { redisStatus, withTimeout } from './src/config/redis.js';
 
 import rootRouter from './src/routes/index.js';
 
@@ -53,22 +54,37 @@ app.use(express.static('public'));
 // Routes
 app.use('/api/v1', rootRouter);
 
-// Production Health Check
-app.get('/api/health', async (req, res) => {
-  let dbStatus = 'UP';
+// Health checks.
+// /api/health/live: the process is up (Render's health check; never depends on the database,
+//   so a database blip doesn't make Render restart a healthy server).
+// /api/health: full check for uptime monitors; 503 when the database is unreachable.
+app.get('/api/health/live', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ status: 'OK' });
+});
+
+app.get('/api/health', async (_req, res) => {
+  const started = Date.now();
+  let dbStatus: 'UP' | 'DOWN' = 'UP';
   try {
-    await prisma.$queryRaw`SELECT 1`;
-  } catch (e) {
+    await withTimeout(prisma.$queryRaw`SELECT 1`, 3_000);
+  } catch {
     dbStatus = 'DOWN';
   }
+  const dbMs = Date.now() - started;
+  const redis = await redisStatus();
 
-  res.status(dbStatus === 'UP' ? 200 : 503).json({
-    status: dbStatus === 'UP' ? 'HEALTHY' : 'DEGRADED',
-    uptime: `${Math.floor(process.uptime())}s`,
-    dbStatus,
-    timestamp: new Date().toISOString(),
-    version: '1.1.0',
-  });
+  res
+    .status(dbStatus === 'UP' ? 200 : 503)
+    .set('Cache-Control', 'no-store')
+    .json({
+      status: dbStatus === 'UP' ? (redis === 'DOWN' ? 'DEGRADED' : 'HEALTHY') : 'DOWN',
+      dbStatus,
+      dbMs,
+      redis,
+      uptime: `${Math.floor(process.uptime())}s`,
+      version: env.RENDER_GIT_COMMIT?.slice(0, 7) || 'dev',
+      timestamp: new Date().toISOString(),
+    });
 });
 
 // Error Handling

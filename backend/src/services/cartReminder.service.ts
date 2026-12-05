@@ -1,5 +1,6 @@
 import prisma from '../config/database.js';
 import { env } from '../config/env.js';
+import { reportError } from '../config/monitoring.js';
 import { sendEmail, emailLayout, escapeHtml, formatRupees, logNotification, isEmailConfigured } from './notification.service.js';
 import { isWhatsAppConfigured, sendWhatsAppTemplate } from './msg91.service.js';
 import { unsubscribeToken } from './cart.service.js';
@@ -193,9 +194,21 @@ let timer: NodeJS.Timeout | null = null;
 export const startCartReminderJob = () => {
   if (timer || env.CART_REMINDERS_ENABLED !== 'true') return;
   const every = env.CART_REMINDER_CHECK_MINUTES * 60_000;
-  timer = setInterval(() => void runCartReminders().catch((e) => console.error('[CartReminder]', e?.message)), every);
+  timer = setInterval(
+    () =>
+      void runCartReminders().catch((e) => {
+        console.error('[CartReminder]', e?.message);
+        reportError(e, { tags: { job: 'cart-reminders' } });
+      }),
+    every
+  );
   timer.unref();
   console.log(`🛒 Cart reminders on: checking every ${env.CART_REMINDER_CHECK_MINUTES} min`);
+};
+
+export const stopCartReminderJob = () => {
+  if (timer) clearInterval(timer);
+  timer = null;
 };
 
 /** Called when a customer places an order: credit the most recent reminder (within 7 days). */

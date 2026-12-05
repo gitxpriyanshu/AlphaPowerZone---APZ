@@ -6,6 +6,7 @@ services:
     rootDir: backend
     buildCommand: npm install && npx prisma generate && npm run build
     startCommand: npm start
+    healthCheckPath: /api/health/live
     envVars:
       - key: NODE_ENV
         value: production
@@ -42,6 +43,10 @@ services:
       - key: PYTHON_AI_SERVICE_URL
         sync: false
       - key: AI_SERVICE_API_KEY
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: REDIS_URL
         sync: false
 
 databases:

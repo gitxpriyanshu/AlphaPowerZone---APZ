@@ -43,6 +43,7 @@ import { useOwnerStore } from '@store/ownerStore';
 import { AuthProvider } from './context/AuthContext';
 import { DataProvider } from './context/DataContext';
 import { CartSync } from '@hooks/useCartSync';
+import { reportError } from './utils/monitoring';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -85,7 +86,17 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   }
 
   componentDidCatch(error: any, errorInfo: any) {
+    // After a new deploy, an open tab may ask for page files that no longer exist.
+    // Reload once to pick up the new version instead of showing the error screen.
+    const msg = String(error?.message || '');
+    if (/dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk/i.test(msg)
+      && !sessionStorage.getItem('apz-chunk-reload')) {
+      sessionStorage.setItem('apz-chunk-reload', '1');
+      window.location.reload();
+      return;
+    }
     console.error("APP CRASH DETECTED:", error, errorInfo);
+    reportError(error, { componentStack: errorInfo?.componentStack, page: window.location.pathname });
   }
 
   render() {
