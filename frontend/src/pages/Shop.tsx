@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Helmet } from 'react-helmet-async';
+import SEO from '@components/layout/SEO';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Search, X, SlidersHorizontal, LayoutGrid, List, Filter, Check } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -256,9 +256,12 @@ const Shop: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-brand-background pt-28 pb-24 px-4 sm:px-6 md:px-12 lg:px-24">
-      <Helmet>
-        <title>{title} | AlphaPowerZone</title>
-      </Helmet>
+      <SEO
+        title={title}
+        description={currentCategory?.description || `Shop ${currentCategory?.name || 'genuine supplements, shoes and sportswear'} at AlphaPowerZone. Fair prices, fast delivery across India, COD available.`}
+        path={category ? `/shop/${category}` : '/shop'}
+        noindex={!!searchParams.get('search')}
+      />
 
       <div className="max-w-7xl mx-auto">
         {/* Header & Search */}

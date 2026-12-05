@@ -1,4 +1,5 @@
 import React from 'react';
+import { imgUrl } from '@utils/image';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
@@ -181,7 +182,7 @@ const OrderTracking: React.FC = () => {
               <div className="space-y-6">
                 {order.items.map((item: any) => (
                   <div key={item.id} className="flex gap-4">
-                    <img src={item.product.images[0]} className="w-16 h-16 rounded-brand-md object-cover flex-shrink-0" />
+                    <img src={imgUrl(item.product.images[0], 160)} alt={item.product.name} width={64} height={64} loading="lazy" className="w-16 h-16 rounded-brand-md object-cover flex-shrink-0" />
                     <div>
                       <p className="text-sm font-bold uppercase tracking-tight">{item.product.name}</p>
                       <p className="text-[10px] font-mono text-brand-text-muted uppercase tracking-widest">{item.variantLabel ? `${item.variantLabel} | ` : ''}Qty: {item.qty}</p>

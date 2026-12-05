@@ -11,6 +11,7 @@ import { useCartStore } from '@store/cartStore';
 import { useUIStore } from '@store/uiStore';
 import { cn } from '@utils/cn';
 import Button from '@components/ui/Button';
+import InstallAppButton from '@components/ui/InstallAppButton';
 
 const Navbar: React.FC = () => {
   const navigate = useNavigate();
@@ -61,7 +62,7 @@ const Navbar: React.FC = () => {
         <div className="w-full px-6 md:px-12 flex items-center justify-between gap-4">
           {/* Logo */}
           <Link to="/" className="text-lg xl:text-xl font-black font-display italic uppercase tracking-tighter group flex items-center gap-3 shrink-0">
-            <img src="/images/apz_logo.png" alt="AlphaPowerZone Wolf Logo" className="h-8 md:h-10 w-auto object-contain" />
+            <img src="/images/apz_logo_sm.png" alt="AlphaPowerZone Wolf Logo" width="35" height="40" className="h-8 md:h-10 w-auto object-contain" />
             <div className="hidden lg:block">
               Alpha<span className="text-brand-accent group-hover:text-brand-text-primary transition-colors duration-500">Power</span>Zone
             </div>
@@ -188,7 +189,7 @@ const Navbar: React.FC = () => {
                   >
                     <Link 
                       to={link.path} 
-                      className="text-2xl font-black font-display italic uppercase tracking-tighter hover:text-brand-accent transition-colors"
+                      className="text-xl sm:text-2xl font-black font-display italic uppercase tracking-tighter hover:text-brand-accent transition-colors"
                     >
                       {link.label}
                     </Link>
@@ -196,7 +197,8 @@ const Navbar: React.FC = () => {
                 ))}
               </nav>
               <div className="mt-auto space-y-6">
-                <Link to="/profile">
+                <InstallAppButton />
+                <Link to="/profile" className="block">
                   <Button variant="outline" fullWidth>My Account</Button>
                 </Link>
                 <div className="flex justify-center gap-6 text-brand-text-muted">

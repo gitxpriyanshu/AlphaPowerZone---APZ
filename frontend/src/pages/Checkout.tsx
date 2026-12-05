@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { imgUrl } from '@utils/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
 import { 
@@ -521,7 +522,7 @@ const Checkout: React.FC = () => {
                 <div className="space-y-4 mb-6 max-h-60 overflow-y-auto no-scrollbar">
                   {items.map((item) => (
                     <div key={`${item.product.id}-${item.variant?.id ?? ''}`} className="flex gap-4">
-                      <img src={item.product.images[0]} className="w-12 h-12 rounded-brand-md object-cover" />
+                      <img src={imgUrl(item.product.images[0], 120)} alt={item.product.name} width={48} height={48} loading="lazy" className="w-12 h-12 rounded-brand-md object-cover" />
                       <div className="flex-grow">
                         <p className="text-xs font-bold uppercase tracking-tight line-clamp-1">{item.product.name}</p>
                         <p className="text-[10px] font-mono text-brand-text-muted">Qty: {item.quantity}{item.variant && variantLabel(item.variant) ? ` | ${variantLabel(item.variant)}` : ''}</p>

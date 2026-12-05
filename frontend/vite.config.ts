@@ -28,10 +28,11 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        // recharts is left out on purpose: it is only used on owner/admin pages, and putting it in
+        // its own manual chunk dragged it (via shared helpers) into every shopper's first load.
         manualChunks: {
           vendor: ['react', 'react-dom', 'react-router-dom', 'axios', 'lucide-react'],
           framer: ['framer-motion'],
-          charts: ['recharts'],
           ui: ['@tanstack/react-query', 'react-hot-toast', 'react-helmet-async'],
         },
       },

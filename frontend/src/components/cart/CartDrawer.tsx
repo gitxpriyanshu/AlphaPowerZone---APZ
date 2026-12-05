@@ -1,4 +1,5 @@
 import React from 'react';
+import { imgUrl } from '@utils/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Plus, Minus, Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -58,7 +59,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
                 items.map((item) => (
                   <div key={`${item.product.id}-${item.variant?.id ?? ''}`} className="flex gap-4 group">
                     <div className="w-24 h-28 bg-brand-surface-alt rounded-brand-md overflow-hidden flex-shrink-0">
-                      <img src={item.product.images[0]} alt={item.product.name} className="w-full h-full object-cover" />
+                      <img src={imgUrl(item.product.images[0], 200)} alt={item.product.name} width={96} height={96} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     </div>
                     <div className="flex-grow flex flex-col">
                       <div className="flex justify-between items-start mb-1">

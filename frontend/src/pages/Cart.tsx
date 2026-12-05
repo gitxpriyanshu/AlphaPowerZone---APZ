@@ -1,4 +1,5 @@
 import React from 'react';
+import { imgUrl } from '@utils/image';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
@@ -116,8 +117,12 @@ const Cart: React.FC = () => {
                       {/* Product Image */}
                       <div className="w-20 h-20 sm:w-28 sm:h-28 flex-shrink-0 rounded-brand-lg overflow-hidden bg-brand-surface-alt">
                         <img
-                          src={item.product.images?.[0] || '/images/placeholder.jpg'}
+                          src={imgUrl(item.product.images?.[0], 240) || '/images/placeholder.jpg'}
                           alt={item.product.name}
+                          width={112}
+                          height={112}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                         />
                       </div>

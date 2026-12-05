@@ -23,7 +23,7 @@ const { user, logout } = useAuth();
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-24 items-center">
           <div className="flex-shrink-0 flex items-center gap-2">
-            <Link to="/home" className="flex items-center gap-3">
+            <Link to="/" className="flex items-center gap-3">
               <img src="/images/apz_logo.png" alt="Alpha Power Zone Logo" className="w-14 h-14 object-contain" />
               <div className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
                 Alpha Power Zone

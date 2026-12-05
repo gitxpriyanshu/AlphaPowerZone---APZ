@@ -18,6 +18,8 @@ const envSchema = z.object({
   // Second factor for the owner/admin login. Owner login is disabled until this is set.
   OWNER_SECRET_KEY: z.string().optional(),
   FRONTEND_URL: z.string().optional(),
+  /** Public storefront address for canonical links, share previews and the sitemap (e.g. https://www.yourstore.in). */
+  SITE_URL: z.string().url().optional(),
   PYTHON_AI_SERVICE_URL: z.string().optional(),
   AI_SERVICE_API_KEY: z.string().optional(),
 

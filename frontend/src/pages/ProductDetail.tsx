@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Helmet } from 'react-helmet-async';
+import SEO from '@components/layout/SEO';
+import { productJsonLd, productDescription } from '@utils/seo';
+import { imgUrl, imgSrcSet } from '@utils/image';
 import { 
   Star, Share2, Heart, ShoppingCart, ShieldCheck, 
   Truck, RefreshCw, ChevronRight, Plus, Minus, Check 
@@ -65,7 +67,7 @@ const ProductDetail: React.FC = () => {
   }, [variants]);
 
   if (isLoading) return <div className="pt-32 px-6 lg:px-24"><Skeleton variant="rectangular" className="h-[600px]" /></div>;
-  if (error || !product) return <div className="pt-32 text-center">Product not found</div>;
+  if (error || !product) return <div className="pt-32 text-center"><SEO title="Product not found" noindex />Product not found</div>;
 
   const inWishlist = isInWishlist(product.id);
 
@@ -125,9 +127,15 @@ const ProductDetail: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-brand-background pt-28 pb-24 px-6 md:px-12 lg:px-24">
-      <Helmet>
-        <title>{product.name} | AlphaPowerZone</title>
-      </Helmet>
+      <SEO
+        title={product.name}
+        description={productDescription(product)}
+        path={`/product/${product.slug}`}
+        image={product.images?.[0]}
+        type="product"
+        price={priceRange(product).min}
+        jsonLd={productJsonLd(product)}
+      />
 
       {/* Breadcrumb */}
       <nav className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-brand-text-muted mb-8">
@@ -154,7 +162,12 @@ const ProductDetail: React.FC = () => {
             <AnimatePresence mode="wait">
               <motion.img
                 key={`${selectedVariant?.id}-${activeImage}`}
-                src={images[activeImage] || images[0]}
+                src={imgUrl(images[activeImage] || images[0], 1000)}
+                srcSet={imgSrcSet(images[activeImage] || images[0], [600, 1000, 1400])}
+                sizes="(max-width: 1024px) 100vw, 58vw"
+                width={1000}
+                height={1250}
+                fetchPriority="high"
                 alt={product.name}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -180,7 +193,7 @@ const ProductDetail: React.FC = () => {
                   activeImage === i ? "border-brand-accent scale-105" : "border-transparent opacity-60 hover:opacity-100"
                 )}
               >
-                <img src={img} alt={`${product.name} ${i}`} className="w-full h-full object-cover" />
+                <img src={imgUrl(img, 200)} alt={`${product.name} ${i + 1}`} width={96} height={96} loading="lazy" decoding="async" className="w-full h-full object-cover" />
               </button>
             ))}
           </div>

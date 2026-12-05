@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Helmet } from 'react-helmet-async';
+import SEO from '@components/layout/SEO';
 import { BUSINESS } from '@constants/business';
 
 type Section = { heading: string; body: React.ReactNode };
@@ -118,10 +118,7 @@ const LegalPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-brand-background pt-28 pb-24 px-6 md:px-12">
-      <Helmet>
-        <title>{`${page.title} | ${BUSINESS.brandName}`}</title>
-        <meta name="description" content={page.intro} />
-      </Helmet>
+      <SEO title={page.title} description={page.intro} />
       <article className="max-w-3xl mx-auto">
         <h1 className="text-3xl md:text-4xl font-black uppercase tracking-tight text-brand-text-primary mb-4">{page.title}</h1>
         <p className="text-brand-text-secondary leading-relaxed mb-10">{page.intro}</p>
