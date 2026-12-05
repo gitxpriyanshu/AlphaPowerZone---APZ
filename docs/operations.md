@@ -107,7 +107,10 @@ instance. A Render instance has much less CPU than a laptop, so expect lower num
 To repeat it (local database only; both scripts refuse anything else):
 ```bash
 cd backend
-DATABASE_URL=postgresql://postgres:<pw>@localhost:5432/apz_test npx tsx scripts/seed-load-test.ts
+export DATABASE_URL=postgresql://postgres:<pw>@localhost:5432/apz_test
+export DIRECT_URL=$DATABASE_URL   # always set both: Prisma otherwise reads DIRECT_URL (Neon!) from backend/.env
+npx prisma db push --skip-generate
+npx tsx scripts/seed-load-test.ts
 # start the backend against the same database with NODE_ENV=production, then:
 npx tsx scripts/load-test.ts --users 50 --seconds 30
 ```
@@ -126,8 +129,10 @@ A red check means "don't merge yet". To run the backend tests on your machine (t
 so they refuse anything but localhost):
 ```bash
 cd backend
-DATABASE_URL=postgresql://postgres:<pw>@localhost:5432/apz_test npx prisma db push --skip-generate
-DATABASE_URL=postgresql://postgres:<pw>@localhost:5432/apz_test npm test
+export DATABASE_URL=postgresql://postgres:<pw>@localhost:5432/apz_test
+export DIRECT_URL=$DATABASE_URL   # always set both: Prisma otherwise reads DIRECT_URL (Neon!) from backend/.env
+npx prisma db push --skip-generate
+npm test
 ```
 
 ## 9. When the site is down: checklist

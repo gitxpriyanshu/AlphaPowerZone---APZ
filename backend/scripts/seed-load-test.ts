@@ -20,6 +20,10 @@ const pick = <T>(a: T[], i: number) => a[i % a.length];
 const rnd = (n: number) => Math.floor(Math.random() * n);
 
 const tables = await prisma.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename <> '_prisma_migrations'`;
+if (!tables.length) {
+  console.error('No tables: create them first with `npx prisma db push --skip-generate` (DATABASE_URL and DIRECT_URL both local).');
+  process.exit(1);
+}
 await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
 
 const parents = ['Supplements', 'Shoes', 'Men', 'Women', 'Accessories'];
