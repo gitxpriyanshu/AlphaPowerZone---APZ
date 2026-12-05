@@ -3,6 +3,7 @@ import * as productController from '../controllers/product.controller.js';
 import { adminWith, optionalOwner } from '../middlewares/ownerAuth.middleware.js';
 import { publicCache, clearPublicCacheOnWrite } from '../middlewares/publicCache.middleware.js';
 import { getStockAlertReport } from '../controllers/stockAlert.controller.js';
+import { getProductCards, getTogether } from '../controllers/combo.controller.js';
 
 const router = Router();
 
@@ -11,6 +12,7 @@ router.use(clearPublicCacheOnWrite);
 
 router.get('/', optionalOwner, publicCache, productController.getProducts);
 router.get('/suggest', publicCache, productController.suggestProducts);
+router.get('/cards', publicCache, getProductCards);
 router.get('/categories', publicCache, productController.getCategories);
 router.get('/facets', publicCache, productController.getFacets);
 router.get('/brands', optionalOwner, publicCache, productController.getBrands);
@@ -23,6 +25,7 @@ router.get('/stock-alerts', ...adminWith('catalog'), getStockAlertReport);
 router.get('/export.csv', ...adminWith('catalog'), productController.exportProductsCsv);
 router.post('/import', ...adminWith('catalog'), productController.importProductsCsv);
 router.get('/:slug', optionalOwner, publicCache, productController.getProductBySlug);
+router.get('/:id/together', publicCache, getTogether);
 router.post('/', ...adminWith('catalog'), productController.createProduct);
 router.put('/reassign-products', ...adminWith('catalog'), productController.reassignProducts);
 router.put('/:id', ...adminWith('catalog'), productController.updateProduct);

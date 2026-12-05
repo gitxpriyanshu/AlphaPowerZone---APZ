@@ -275,7 +275,10 @@ export const renderInvoicePdf = async (orderId: string): Promise<{ buffer: Buffe
   const notes = [
     'Prices are inclusive of GST.',
     missingRates ? 'GST rate not set for some items; tax shown as nil for them.' : null,
-    order.discount > 0 ? `Coupon ${order.couponCode || ''} discount of Rs. ${money(order.discount)} is included in the item amounts.` : null,
+    order.comboDiscount > 0 ? `Combo saving of Rs. ${money(order.comboDiscount)} is included in the item amounts.` : null,
+    order.discount - order.comboDiscount > 0.004
+      ? `Coupon ${order.couponCode || ''} discount of Rs. ${money(order.discount - order.comboDiscount)} is included in the item amounts.`
+      : null,
     'Goods once delivered are subject to the store return policy.',
     'This is a computer-generated document and does not need a signature.',
   ].filter(Boolean) as string[];

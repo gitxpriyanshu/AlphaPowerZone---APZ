@@ -24,6 +24,9 @@ import NotifyMe from '@components/product/NotifyMe';
 import ProductReviews from '@components/product/ProductReviews';
 import ProductQuestions from '@components/product/ProductQuestions';
 import SizeGuide from '@components/product/SizeGuide';
+import BoughtTogether from '@components/product/BoughtTogether';
+import RecentlyViewed from '@components/product/RecentlyViewed';
+import { useRecentlyViewedStore } from '@store/recentlyViewedStore';
 import { BUSINESS } from '@constants/business';
 import { AUDIENCE_LABELS } from '@typeDefs/product';
 import {
@@ -62,6 +65,12 @@ const ProductDetail: React.FC = () => {
     },
     enabled: !!product,
   });
+
+  // Remember this product for "Recently viewed" (on this device).
+  const rememberViewed = useRecentlyViewedStore((s) => s.add);
+  useEffect(() => {
+    if (product?.id) rememberViewed(product.id);
+  }, [product?.id, rememberViewed]);
 
   const variants = useMemo(() => (product ? activeVariants(product) : []), [product]);
   const optionFields = useMemo(() => optionFieldsOf(variants), [variants]);
@@ -448,6 +457,9 @@ const ProductDetail: React.FC = () => {
         </div>
       </div>
 
+      {/* Combos and "Frequently bought together" */}
+      <BoughtTogether product={product} selectedVariant={selectedVariant} />
+
       {/* Tabs Section */}
       <section id="reviews" className="mt-24 scroll-mt-28">
         <div role="tablist" className="flex items-center sm:justify-center gap-6 sm:gap-10 md:gap-16 border-b border-brand-border mb-12 overflow-x-auto no-scrollbar">
@@ -549,6 +561,8 @@ const ProductDetail: React.FC = () => {
           </div>
         </section>
       )}
+
+      <RecentlyViewed excludeId={product.id} />
 
       {/* Sticky buy bar (phones only) */}
       <AnimatePresence>
