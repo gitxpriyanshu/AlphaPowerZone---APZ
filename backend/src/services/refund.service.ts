@@ -2,6 +2,7 @@ import prisma from '../config/database.js';
 import razorpay from '../config/razorpay.js';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
+import { amountDue } from '../utils/money.js';
 
 /**
  * Refunds.
@@ -35,8 +36,9 @@ export const createRefund = async (input: RefundInput) => {
   const amount = round2(input.amount);
   if (!(amount > 0)) throw new ApiError(400, 'Refund amount must be more than 0');
 
-  const paid = order.paymentStatus === 'PAID' || order.paymentStatus === 'REFUNDED' ? order.total : 0;
-  if (paid <= 0) throw new ApiError(400, 'Nothing was paid on this order yet, so there is nothing to refund');
+  // Money only: a gift-card part goes back on the card by itself (cancelled) or as a card credit (returns).
+  const paid = order.paymentStatus === 'PAID' || order.paymentStatus === 'REFUNDED' ? amountDue(order) : 0;
+  if (paid <= 0) throw new ApiError(400, 'Nothing was paid in money on this order, so there is nothing to refund');
   const already = await refundedSoFar(order.id);
   if (amount > round2(paid - already)) {
     throw new ApiError(400, `Only ₹${round2(paid - already)} can still be refunded on this order (₹${already} already refunded)`);
@@ -98,8 +100,17 @@ export const createRefund = async (input: RefundInput) => {
 export const settleOrderAfterRefund = async (orderId: string) => {
   const order = await prisma.order.findUnique({ where: { id: orderId } });
   if (!order) return;
+  if (order.paymentStatus !== 'PAID') return;
   const refunded = await refundedSoFar(orderId);
-  if (refunded >= round2(order.total) && order.paymentStatus === 'PAID') {
+  // Cancelled / returned to origin: the gift-card part goes back on the card by itself, so only money counts.
+  // Otherwise (returns): money refunded + gift-card credits must cover the whole order.
+  const closing = ['CANCELLED', 'RTO'].includes(order.status);
+  const target = round2(closing ? amountDue(order) : order.total);
+  if (target <= 0) return;
+  const credits = closing
+    ? 0
+    : (await prisma.giftCardCredit.aggregate({ where: { orderId }, _sum: { amount: true } }))._sum.amount || 0;
+  if (round2(refunded + credits) >= target) {
     await prisma.order.update({
       where: { id: orderId },
       // A cancelled or returned-to-origin order that is fully refunded is closed as REFUNDED.

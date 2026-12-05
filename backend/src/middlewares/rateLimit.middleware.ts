@@ -164,3 +164,13 @@ export const otpSendIpLimiter = rateLimit({
   keyGenerator: (req: Request) => `otp-ip:${ip(req)}`,
   handler: jsonHandler('Too many codes requested from this network. Please try again later.'),
 });
+
+/** Gift card balance checks / applying a code: few tries, so codes can't be guessed. Per IP and per user. */
+export const giftCardCheckLimiter = rateLimit({
+  ...base,
+  store: new SharedStore('gift-check'),
+  windowMs: 15 * 60 * 1000,
+  limit: 15,
+  keyGenerator: (req: Request) => (req.user?.id ? `gift:${req.user.id}` : `gift-ip:${ip(req)}`),
+  handler: jsonHandler('Too many gift card tries. Please wait 15 minutes and try again.'),
+});

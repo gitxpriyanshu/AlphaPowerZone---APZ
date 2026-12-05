@@ -46,6 +46,7 @@ model User {
   referredBy            User?             @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
   referrals             User[]            @relation("Referrals")
   pointsEntries         PointsEntry[]
+  giftCardsBought       GiftCard[]        @relation("GiftCardsBought")
   addresses             Address[]
   cart                  CartItem[]
   cartReminders         CartReminder[]
@@ -217,6 +218,10 @@ model Order {
   pointsUsed         Int               @default(0)
   /// When points for this order (and the friend's referral reward) were worked out, after the return window
   rewardsSettledAt   DateTime?
+  /// Part of `total` paid with a gift card (a payment, not a discount: GST is on the full total).
+  /// The customer pays the rest (`total − giftCardAmount`) online or in cash.
+  giftCardId         String?
+  giftCardAmount     Float             @default(0)
   couponCode         String?
   shipping           Float             @default(0)
   tax                Float             @default(0)
@@ -261,7 +266,10 @@ model Order {
   refunds            Refund[]
   couponRedemption   CouponRedemption?
   pointsEntries      PointsEntry[]
+  giftCard           GiftCard?         @relation(fields: [giftCardId], references: [id])
+  giftCardCredits    GiftCardCredit[]
 
+  @@index([giftCardId])
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([paymentStatus, createdAt])
@@ -878,4 +886,69 @@ model PointsEntry {
   @@index([userId, createdAt])
   @@index([orderId])
   @@index([kind, createdAt])
+}
+
+enum GiftCardStatus {
+  /// Waiting for the buyer's payment
+  PENDING
+  ACTIVE
+  /// Cancelled by the store (can't be used)
+  VOID
+}
+
+/// A store gift card: bought by a customer for someone (or for themselves), or issued by the store.
+/// The code is emailed to the recipient and only its hash is kept. The balance is worked out:
+/// amount − what orders paid with it (cancelled/refunded orders give it back) + returns credited to it.
+model GiftCard {
+  id                String           @id @default(cuid())
+  /// SHA-256 of the code (APZ-XXXX-XXXX-XXXX-XXXX); set when the card becomes active
+  codeHash          String?          @unique
+  /// Last 4 characters of the code, to tell cards apart
+  last4             String?
+  amount            Float
+  status            GiftCardStatus   @default(PENDING)
+  /// The customer who bought it (null = issued by the store)
+  buyerId           String?
+  senderName        String
+  recipientName     String
+  recipientEmail    String
+  message           String?
+  razorpayOrderId   String?          @unique
+  razorpayPaymentId String?          @unique
+  paidAt            DateTime?
+  activatedAt       DateTime?
+  /// Last time the code was emailed to the recipient
+  sentAt            DateTime?
+  expiresAt         DateTime?
+  /// Staff member who issued (or voided) it, and why
+  issuedById        String?
+  note              String?
+  voidedAt          DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  buyer             User?            @relation("GiftCardsBought", fields: [buyerId], references: [id], onDelete: SetNull)
+  orders            Order[]
+  credits           GiftCardCredit[]
+
+  @@index([status, createdAt])
+  @@index([buyerId, createdAt])
+  @@index([recipientEmail])
+}
+
+/// Money put back on a gift card (e.g. the gift-card part of a returned item).
+/// Stops counting if its order is later cancelled or refunded (the whole payment comes back then).
+model GiftCardCredit {
+  id         String   @id @default(cuid())
+  giftCardId String
+  amount     Float
+  /// Makes each credit happen once, e.g. return:<returnId>
+  key        String   @unique
+  orderId    String?
+  note       String?
+  createdAt  DateTime @default(now())
+  giftCard   GiftCard @relation(fields: [giftCardId], references: [id], onDelete: Cascade)
+  order      Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([giftCardId])
+  @@index([orderId])
 }

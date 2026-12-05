@@ -4,6 +4,7 @@ import { OrderStatus } from '@prisma/client';
 import { sanitizeOrderForCustomer } from '../utils/sanitize.js';
 import { restoreStock } from './payment.service.js';
 import { notifyOrder, eventForStatus } from './notification.service.js';
+import { amountDue } from '../utils/money.js';
 
 const productPublicSelect = { id: true, name: true, slug: true, images: true, price: true, comparePrice: true };
 
@@ -109,9 +110,10 @@ export const orderService = {
 
       if (status === 'CANCELLED' && stockWasReserved(order)) {
         await restoreStock(tx, order.items);
-        if (order.paymentStatus === 'PAID') {
+        if (order.paymentStatus === 'PAID' && amountDue(order) > 0) {
           notes = appendNote(notes, 'Order was prepaid - issue refund from Razorpay dashboard.');
         }
+        if (order.giftCardAmount > 0) notes = appendNote(notes, 'Gift card part is back on the card automatically.');
       }
 
       const saved = await tx.order.update({
@@ -121,6 +123,8 @@ export const orderService = {
           notes,
           // Cash collected on delivery
           ...(status === 'DELIVERED' && order.paymentMethod === 'COD' ? { paymentStatus: 'PAID' as const } : {}),
+          // Paid only by gift card: cancelling puts it all back on the card, nothing left to refund.
+          ...(status === 'CANCELLED' && order.paymentStatus === 'PAID' && order.giftCardAmount > 0 && amountDue(order) <= 0 ? { paymentStatus: 'REFUNDED' as const } : {}),
         },
       });
       return { order: saved, changed: true };
@@ -151,14 +155,18 @@ export const orderService = {
 
       const notes = appendNote(
         order.notes,
-        order.paymentStatus === 'PAID'
+        order.paymentStatus === 'PAID' && amountDue(order) > 0
           ? `Cancelled by ${via} - prepaid, refund pending.`
-          : `Cancelled by ${via}.`
+          : `Cancelled by ${via}.${order.giftCardAmount > 0 ? ' Gift card part is back on the card.' : ''}`
       );
 
       const updated = await tx.order.update({
         where: { id: orderId },
-        data: { status: 'CANCELLED', notes },
+        data: {
+          status: 'CANCELLED',
+          notes,
+          ...(order.paymentStatus === 'PAID' && order.giftCardAmount > 0 && amountDue(order) <= 0 ? { paymentStatus: 'REFUNDED' as const } : {}),
+        },
       });
       return sanitizeOrderForCustomer(updated);
     });

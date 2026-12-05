@@ -5,6 +5,7 @@ import QuestionsPanel from '@components/admin/QuestionsPanel';
 import SizeChartsPanel from '@components/admin/SizeChartsPanel';
 import CombosPanel from '@components/admin/CombosPanel';
 import RewardsPanel from '@components/admin/RewardsPanel';
+import GiftCardsPanel from '@components/admin/GiftCardsPanel';
 import { useQuery } from '@tanstack/react-query';
 import Pager from '@components/admin/Pager';
 import { useDebounce } from '@hooks/useDebounce';
@@ -33,6 +34,7 @@ import {
   FiShield,
   FiMapPin,
   FiAward,
+  FiCreditCard,
   FiImage,
   FiType,
   FiTag,
@@ -304,7 +306,7 @@ const OwnerDashboard = () => {
     const ist = (d?: string | null) => (d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '');
     const rows: unknown[][] = [[
       'Order ID', 'Invoice', 'Date', 'Status', 'Payment', 'Payment status', 'Customer', 'Phone', 'Email',
-      'City', 'State', 'Pincode', 'Items', 'Units', 'Subtotal', 'Discount', 'Combo discount', 'Points used', 'Coupon', 'Shipping', 'Total', 'Courier', 'AWB', 'Delivered',
+      'City', 'State', 'Pincode', 'Items', 'Units', 'Subtotal', 'Discount', 'Combo discount', 'Points used', 'Coupon', 'Shipping', 'Total', 'Gift card', 'Amount due', 'Courier', 'AWB', 'Delivered',
     ]];
     for (const o of list) {
       const items = (o.items || []) as any[];
@@ -314,7 +316,7 @@ const OwnerDashboard = () => {
         o.address?.city || '', o.address?.state || '', o.address?.pincode || '',
         items.map((i) => `${i.product?.name || 'Item'}${i.variantLabel ? ` (${i.variantLabel})` : ''} x${i.qty}`).join('; '),
         items.reduce((n, i) => n + (i.qty || 0), 0),
-        o.subtotal, o.discount || 0, o.comboDiscount || 0, o.pointsUsed || 0, o.couponCode || '', o.shipping || 0, o.total, o.courierName || '', o.awbCode || '', ist(o.deliveredAt),
+        o.subtotal, o.discount || 0, o.comboDiscount || 0, o.pointsUsed || 0, o.couponCode || '', o.shipping || 0, o.total, o.giftCardAmount || 0, Math.round((o.total - (o.giftCardAmount || 0)) * 100) / 100, o.courierName || '', o.awbCode || '', ist(o.deliveredAt),
       ]);
     }
     saveFile(toCsv(rows), `apz-orders-${orderStatusFilter.toLowerCase()}-${istDate()}.csv`);
@@ -448,6 +450,7 @@ const OwnerDashboard = () => {
     { id: 'returns', label: 'Returns', icon: FiRefreshCw, perm: 'returns' },
     { id: 'coupons', label: 'Coupons', icon: FiPercent, perm: 'coupons' },
     { id: 'rewards', label: 'Rewards', icon: FiAward, perm: 'coupons' },
+    { id: 'giftcards', label: 'Gift cards', icon: FiCreditCard, perm: 'coupons' },
     { id: 'customers', label: 'Customers', icon: FiUsers, perm: 'customers' },
     { id: 'questions', label: 'Questions', icon: FiHelpCircle, perm: 'customers', alsoPerm: 'catalog', badge: questionCount || 0 },
     { id: 'gst', label: 'GST Report', icon: FiFileText, perm: 'reports' },
@@ -749,6 +752,7 @@ const OwnerDashboard = () => {
             {activeTab === 'sizecharts' && (<motion.div key="sizecharts" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><SizeChartsPanel /></motion.div>)}
             {activeTab === 'combos' && (<motion.div key="combos" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><CombosPanel /></motion.div>)}
             {activeTab === 'rewards' && (<motion.div key="rewards" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><RewardsPanel /></motion.div>)}
+            {activeTab === 'giftcards' && (<motion.div key="giftcards" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><GiftCardsPanel /></motion.div>)}
             {activeTab === 'customers' && (<motion.div key="customers" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><CustomersPanel search={debouncedSearch} onOpen={setSelectedCustomer} /></motion.div>)}
             {activeTab === 'orders' && (
               <motion.div key="orders" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl">
@@ -999,8 +1003,16 @@ const OwnerDashboard = () => {
                     <div className="p-5 bg-brand-background/50 border border-brand-border rounded-brand-2xl space-y-3">
                       <div className="flex justify-between items-center">
                         <span className="text-[10px] font-black uppercase text-brand-text-muted">Method</span>
-                        <span className="text-[10px] font-black uppercase text-brand-text-primary">{selectedOrder.paymentMethod}</span>
+                        <span className="text-[10px] font-black uppercase text-brand-text-primary">{selectedOrder.paymentMethod.replace('_', ' ')}</span>
                       </div>
+                      {selectedOrder.giftCardAmount > 0 && (
+                        <div className="flex justify-between items-center">
+                          <span className="text-[10px] font-black uppercase text-brand-text-muted">Gift card</span>
+                          <span className="text-[10px] font-black font-mono text-brand-text-primary">
+                            ₹{selectedOrder.giftCardAmount} · rest ₹{Math.round((selectedOrder.total - selectedOrder.giftCardAmount) * 100) / 100}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex justify-between items-center">
                         <span className="text-[10px] font-black uppercase text-brand-text-muted">Status</span>
                         <span className={cn(

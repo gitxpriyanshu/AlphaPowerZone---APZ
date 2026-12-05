@@ -42,6 +42,12 @@ import { markCartRecovered } from '../services/cartReminder.service.js';
 import { markStockAlertsOrdered } from '../services/stockAlert.service.js';
 import { markReorderConverted } from '../services/reorder.service.js';
 import { holdPoints, pointsHoldExpired } from '../services/rewards.service.js';
+import { applyGiftCard, holdGiftCard, giftCardWebhookPaid } from '../services/giftCard.service.js';
+import { amountDue } from '../utils/money.js';
+
+/** The gift card on this checkout (if a code was sent): how much of the total it pays. */
+const giftFor = async (code: unknown, total: number) =>
+  typeof code === 'string' && code.trim() ? await applyGiftCard(code, total) : null;
 
 /**
  * POST /payments/create-order — online (Razorpay) checkout.
@@ -52,10 +58,14 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
   const userId = req.user!.id!;
 
   const { items, subtotal, discount, comboDiscount, couponDiscount, pointsUsed, coupon, shipping, total, notes, pincode, weightGrams } = await priceCart(userId, addressId, cartItems, req.body.couponCode, req.body.usePoints === true);
+  const gift = await giftFor(req.body.giftCardCode, total);
+  const due = amountDue({ total, giftCardAmount: gift?.amount });
+  if (due <= 0) throw new ApiError(400, 'Your gift card pays for this whole order. Use "Place order" instead.');
   await assertDeliverable(pincode, false, weightGrams, total);
 
   const order = await prisma.$transaction(async (tx) => {
     await holdPoints(tx, userId, pointsUsed);
+    if (gift) await holdGiftCard(tx, gift.giftCardId, gift.amount);
     return tx.order.create({
     data: {
       userId,
@@ -64,6 +74,8 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
       discount,
       comboDiscount,
       pointsUsed,
+      giftCardId: gift?.giftCardId ?? null,
+      giftCardAmount: gift?.amount ?? 0,
       couponCode: coupon?.code ?? null,
       shipping,
       total,
@@ -78,7 +90,7 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
     });
   });
 
-  const rzpOrder = await paymentService.createRazorpayOrder(total, `order_${order.id}`.slice(0, 40));
+  const rzpOrder = await paymentService.createRazorpayOrder(due, `order_${order.id}`.slice(0, 40));
 
   await prisma.order.update({ where: { id: order.id }, data: { razorpayOrderId: rzpOrder.id } });
 
@@ -125,7 +137,7 @@ export const verifyPayment = asyncHandler(async (req: Request, res: Response) =>
 
   // Double-check with Razorpay: right order, right amount, money actually taken.
   const payment: any = await paymentService.fetchPayment(String(razorpayPaymentId));
-  const expectedPaise = Math.round(order.total * 100);
+  const expectedPaise = Math.round(amountDue(order) * 100);
   if (
     payment.order_id !== order.razorpayOrderId ||
     Number(payment.amount) !== expectedPaise ||
@@ -149,10 +161,15 @@ export const createCODOrder = asyncHandler(async (req: Request, res: Response) =
   const userId = req.user!.id!;
 
   const { items, subtotal, discount, comboDiscount, couponDiscount, pointsUsed, coupon, shipping, total, notes, pincode, weightGrams } = await priceCart(userId, addressId, cartItems, req.body.couponCode, req.body.usePoints === true);
-  await assertDeliverable(pincode, true, weightGrams, total);
+  const gift = await giftFor(req.body.giftCardCode, total);
+  const due = amountDue({ total, giftCardAmount: gift?.amount });
+  // Fully paid by gift card: nothing to collect, it ships as prepaid.
+  const paidByCard = due <= 0;
+  await assertDeliverable(pincode, !paidByCard, weightGrams, paidByCard ? total : due);
 
   const order = await prisma.$transaction(async (tx) => {
     await holdPoints(tx, userId, pointsUsed);
+    if (gift) await holdGiftCard(tx, gift.giftCardId, gift.amount);
     const failed = await decrementStock(tx, items);
     if (failed.length) {
       throw new ApiError(409, 'Some items just went out of stock. Please review your cart.');
@@ -166,12 +183,14 @@ export const createCODOrder = asyncHandler(async (req: Request, res: Response) =
         discount,
         comboDiscount,
         pointsUsed,
+        giftCardId: gift?.giftCardId ?? null,
+        giftCardAmount: gift?.amount ?? 0,
         couponCode: coupon?.code ?? null,
         shipping,
         total,
         notes,
-        paymentMethod: 'COD',
-        paymentStatus: 'PENDING',
+        paymentMethod: paidByCard ? 'GIFT_CARD' : 'COD',
+        paymentStatus: paidByCard ? 'PAID' : 'PENDING',
         notifyWhatsapp: req.body.notifyWhatsapp === true,
         status: 'CONFIRMED',
         items: { create: items },
@@ -192,7 +211,7 @@ export const createCODOrder = asyncHandler(async (req: Request, res: Response) =
   void markStockAlertsOrdered(order.id);
   void markReorderConverted(userId, order.id);
 
-  return res.status(201).json(new ApiResponse(201, { orderId: order.id }, 'COD Order placed successfully'));
+  return res.status(201).json(new ApiResponse(201, { orderId: order.id }, paidByCard ? 'Order placed, paid by gift card' : 'COD Order placed successfully'));
 });
 
 /**
@@ -212,10 +231,10 @@ export const payExistingOrder = asyncHandler(async (req: Request, res: Response)
     throw new ApiError(400, `Order is ${order.status.toLowerCase()}`);
   }
   if (pointsHoldExpired(order)) {
-    throw new ApiError(400, 'This checkout has expired and your points were given back. Please place the order again from your cart.');
+    throw new ApiError(400, 'This checkout has expired, so the points or gift card balance it used were given back. Please place the order again from your cart.');
   }
 
-  const razorpayOrder = await paymentService.createRazorpayOrder(order.total, `order_${order.id}`.slice(0, 40));
+  const razorpayOrder = await paymentService.createRazorpayOrder(amountDue(order), `order_${order.id}`.slice(0, 40));
 
   await prisma.order.update({ where: { id: order.id }, data: { razorpayOrderId: razorpayOrder.id } });
 
@@ -255,10 +274,12 @@ export const webhook = async (req: Request, res: Response) => {
 
     if ((event === 'payment.captured' || event === 'order.paid') && payment?.order_id) {
       const order = await prisma.order.findFirst({ where: { razorpayOrderId: payment.order_id } });
-      if (order && Number(payment.amount) === Math.round(order.total * 100)) {
+      if (order && Number(payment.amount) === Math.round(amountDue(order) * 100)) {
         await finalizePaidOrder(order.id, payment.id);
       } else if (order) {
         console.error(`[Webhook] Amount mismatch for order ${order.id}`);
+      } else {
+        await giftCardWebhookPaid(payment.order_id, payment.id, Number(payment.amount));
       }
     }
 
@@ -292,18 +313,31 @@ const quoteBody = (q: Awaited<ReturnType<typeof priceWithCoupon>>) => ({
   pointsMax: q.pointsMax,
   shipping: q.shipping,
   total: q.total,
+  amountDue: q.total,
   coupon: q.coupon && { code: q.coupon.code, description: q.coupon.description },
 });
 
 export const quote = asyncHandler(async (req: Request, res: Response) => {
-  const { cartItems, couponCode } = req.body;
+  const { cartItems, couponCode, giftCardCode } = req.body;
   const usePoints = req.body.usePoints === true;
   const userId = req.user!.id!;
+  let body: Record<string, unknown>;
   try {
-    return res.json(new ApiResponse(200, quoteBody(await priceWithCoupon(userId, cartItems, couponCode, usePoints)), 'Priced'));
+    body = quoteBody(await priceWithCoupon(userId, cartItems, couponCode, usePoints));
   } catch (e) {
     if (!couponCode || !(e instanceof ApiError) || e.statusCode !== 400) throw e;
     const q = await priceWithCoupon(userId, cartItems, null, usePoints);
-    return res.json(new ApiResponse(200, { ...quoteBody(q), coupon: null, couponError: e.message }, 'Priced'));
+    body = { ...quoteBody(q), coupon: null, couponError: e.message };
   }
+  // A gift card is a payment: it changes what is left to pay, not the total.
+  if (typeof giftCardCode === 'string' && giftCardCode.trim()) {
+    try {
+      const g = await applyGiftCard(giftCardCode, body.total as number);
+      body = { ...body, giftCard: { last4: g.last4, amount: g.amount, balance: g.balance }, amountDue: amountDue({ total: body.total as number, giftCardAmount: g.amount }) };
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.statusCode !== 400) throw e;
+      body = { ...body, giftCard: null, giftCardError: e.message };
+    }
+  }
+  return res.json(new ApiResponse(200, body, 'Priced'));
 });

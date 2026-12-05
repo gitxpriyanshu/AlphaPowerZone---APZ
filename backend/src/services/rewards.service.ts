@@ -91,9 +91,9 @@ export const publicConfig = async () => {
 /* --------------------------------- balance -------------------------------- */
 
 /** SQL: this order no longer happened (its points come back, its awards stop counting). */
-const RELEASED = Prisma.sql`o.status IN ('CANCELLED', 'REFUNDED')`;
+export const RELEASED = Prisma.sql`o.status IN ('CANCELLED', 'REFUNDED')`;
 /** SQL: an online order whose payment failed or was abandoned. */
-const unpaidOnline = (now: Date) => Prisma.sql`(o."paymentMethod" <> 'COD' AND (o."paymentStatus" = 'FAILED'
+export const unpaidOnline = (now: Date) => Prisma.sql`(o."paymentMethod" <> 'COD' AND (o."paymentStatus" = 'FAILED'
   OR (o."paymentStatus" = 'PENDING' AND o."createdAt" < ${new Date(now.getTime() - ONLINE_HOLD_MINUTES * 60_000)})))`;
 
 /** Points a customer can spend right now. */
@@ -122,9 +122,12 @@ export const holdPoints = async (tx: Prisma.TransactionClient, userId: string, p
   if (balance < points) throw new ApiError(409, 'Your points balance changed. Please review your order and try again.');
 };
 
-/** An unpaid online order whose points hold ran out can't be paid any more (place it again). */
-export const pointsHoldExpired = (order: { pointsUsed: number; paymentMethod: string; paymentStatus: string; createdAt: Date }, now = new Date()) =>
-  order.pointsUsed > 0 &&
+/** An unpaid online order whose points / gift card hold ran out can't be paid any more (place it again). */
+export const pointsHoldExpired = (
+  order: { pointsUsed: number; giftCardAmount?: number; paymentMethod: string; paymentStatus: string; createdAt: Date },
+  now = new Date()
+) =>
+  (order.pointsUsed > 0 || (order.giftCardAmount || 0) > 0) &&
   order.paymentMethod !== 'COD' &&
   order.paymentStatus !== 'PAID' &&
   (order.paymentStatus === 'FAILED' || now.getTime() - order.createdAt.getTime() > ONLINE_HOLD_MINUTES * 60_000);
@@ -200,7 +203,8 @@ export const applyReferral = async (userId: string, rawCode: string, now = new D
 /** What the customer actually paid for goods on this order: total − shipping − refunds. */
 const paidForGoods = async (db: Db, order: { id: string; total: number; shipping: number }) => {
   const refunded = (await db.refund.aggregate({ where: { orderId: order.id, status: { in: ['PENDING', 'PROCESSED'] } }, _sum: { amount: true } }))._sum.amount || 0;
-  return Math.max(0, order.total - order.shipping - refunded);
+  const backOnCard = (await db.giftCardCredit.aggregate({ where: { orderId: order.id }, _sum: { amount: true } }))._sum.amount || 0;
+  return Math.max(0, order.total - order.shipping - refunded - backOnCard);
 };
 
 export const pointsFor = (amount: number, earnPercent: number) => Math.floor((amount * earnPercent) / 100);

@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { amountDue } from '../utils/money.js';
 import { orderService } from '../services/order.service.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
@@ -77,7 +78,7 @@ export const refundOrder = asyncHandler(async (req: Request, res: Response) => {
   const order = await prisma.order.findUnique({ where: { id } });
   if (!order) throw new ApiError(404, 'Order not found');
   const method = req.body?.method === 'MANUAL' ? 'MANUAL' : 'RAZORPAY';
-  const left = Math.round((order.total - (await refundedSoFar(id))) * 100) / 100;
+  const left = Math.round((amountDue(order) - (await refundedSoFar(id))) * 100) / 100;
   const amount = req.body?.amount ? Number(req.body.amount) : left;
   const refund = await createRefund({ orderId: id, amount, method, reference: req.body?.reference, note: 'Order refund' });
   await settleOrderAfterRefund(id);

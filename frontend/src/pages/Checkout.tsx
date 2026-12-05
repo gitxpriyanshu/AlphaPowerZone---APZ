@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
 import { 
   MapPin, CreditCard, CheckCircle2, ChevronRight, 
-  Plus, ShieldCheck, ArrowRight, Truck, Info, Phone, User
+  Plus, ShieldCheck, ArrowRight, Truck, Info, Phone, User, Gift
 } from 'lucide-react';
 import { useCartStore } from '@store/cartStore';
 import { useAuthStore } from '@store/authStore';
@@ -75,6 +75,40 @@ const Checkout: React.FC = () => {
   const pointsMax = pointsQuote?.pointsMax ?? 0;
   const pointsUsed = usePoints ? pointsMax : 0;
   const total = Math.round((afterDiscounts - pointsUsed + shipping) * 100) / 100;
+
+  // Gift card: a payment, not a discount. It pays what it can of the total; the rest is paid online or on delivery.
+  const [giftInput, setGiftInput] = useState('');
+  const [gift, setGift] = useState<{ code: string; last4: string; balance: number } | null>(null);
+  const [giftBusy, setGiftBusy] = useState(false);
+  const giftAmount = gift ? Math.min(gift.balance, total) : 0;
+  const due = Math.max(0, Math.round((total - giftAmount) * 100) / 100);
+  const paidByCard = !!gift && due <= 0;
+  const applyGift = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const code = giftInput.trim();
+    if (!code) return;
+    setGiftBusy(true);
+    try {
+      const { data } = await axiosInstance.post('/payments/quote', {
+        couponCode: coupon?.code,
+        usePoints: pointsUsed > 0,
+        giftCardCode: code,
+        cartItems: items.map((i) => ({ productId: i.product.id, variantId: i.variant?.id, qty: i.quantity })),
+      });
+      if (data.data.giftCardError) {
+        toast.error(data.data.giftCardError);
+      } else {
+        const g = data.data.giftCard;
+        setGift({ code, last4: g.last4, balance: g.balance });
+        setGiftInput('');
+        toast.success(`Gift card applied: ₹${g.balance.toLocaleString('en-IN')} available`);
+      }
+    } catch (err: any) {
+      if (err?.response?.status !== 429) toast.error(err?.response?.data?.message || 'Could not check the gift card');
+    } finally {
+      setGiftBusy(false);
+    }
+  };
 
   const applyCoupon = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -166,7 +200,8 @@ const Checkout: React.FC = () => {
   // Mutations
   const orderMutation = useMutation({
     mutationFn: async (orderData: any) => {
-      if (paymentMethod === 'cod') {
+      // Fully paid by gift card: placed the same way as COD, but nothing is collected.
+      if (paidByCard || paymentMethod === 'cod') {
         return await paymentService.createCODOrder(orderData);
       } else {
         // For Razorpay, openRazorpay handles it, but we might want a mutation for state
@@ -174,7 +209,7 @@ const Checkout: React.FC = () => {
       }
     },
     onSuccess: (data) => {
-      if (paymentMethod === 'cod' && data) {
+      if ((paidByCard || paymentMethod === 'cod') && data) {
         setOrderConfirmedData({ 
           id: data.orderId, 
           total, 
@@ -206,9 +241,10 @@ const Checkout: React.FC = () => {
       notifyWhatsapp,
       couponCode: coupon?.code,
       usePoints: pointsUsed > 0,
+      giftCardCode: gift?.code,
     };
 
-    if (paymentMethod === 'razorpay') {
+    if (paymentMethod === 'razorpay' && !paidByCard) {
       const phone = addresses?.find((a: any) => a.id === selectedAddressId)?.phone;
       // Show the same in-page confirmation as COD. Clearing the cart before step 3 is set
       // used to trip the empty-cart redirect below and send paid customers to /shop.
@@ -386,13 +422,24 @@ const Checkout: React.FC = () => {
                 >
                   <h2 className="text-3xl font-black font-display italic uppercase tracking-tighter">Payment Method</h2>
 
+                  {paidByCard ? (
+                    <div className="premium-card p-4 sm:p-6 border-2 border-brand-accent bg-brand-accent/5 flex items-center gap-4 sm:gap-6">
+                      <div className="w-12 h-12 rounded-brand-md flex items-center justify-center bg-brand-accent text-white shrink-0">
+                        <Gift size={24} aria-hidden />
+                      </div>
+                      <div>
+                        <p className="font-bold font-display uppercase tracking-tight">Paid with your gift card</p>
+                        <p className="text-xs text-brand-text-secondary">Your gift card covers this whole order. Nothing to pay now or on delivery.</p>
+                      </div>
+                    </div>
+                  ) : (
                   <div className="space-y-4">
                     {[
                       { id: 'razorpay', label: 'Online Payment', sub: 'Pay securely via Cards, UPI, or NetBanking', icon: <CreditCard /> },
                       {
                         id: 'cod',
                         label: 'Cash on Delivery',
-                        sub: codBlocked ? `Not available for PIN ${selectedPincode}` : 'Pay when your order arrives',
+                        sub: codBlocked ? `Not available for PIN ${selectedPincode}` : giftAmount > 0 ? `Pay ${formatCurrency(due)} when your order arrives` : 'Pay when your order arrives',
                         icon: <Truck />,
                       },
                     ].map((method) => (
@@ -427,6 +474,7 @@ const Checkout: React.FC = () => {
                       </div>
                     ))}
                   </div>
+                  )}
 
                   {delivery?.configured && !delivery.error && delivery.serviceable && (delivery.etd || delivery.etaDays) && (
                     <p className="text-sm font-bold text-brand-text-secondary flex items-center gap-2">
@@ -582,6 +630,31 @@ const Checkout: React.FC = () => {
                   </form>
                 )}
 
+                {gift ? (
+                  <div className="flex items-center justify-between gap-3 mb-4 p-3 rounded-brand-md bg-emerald-500/10 text-sm">
+                    <span className="font-bold text-emerald-700 min-w-0">
+                      Gift card ••{gift.last4} · ₹{gift.balance.toLocaleString('en-IN')} on it
+                    </span>
+                    <button type="button" onClick={() => setGift(null)} className="text-xs font-black uppercase text-brand-text-muted underline shrink-0">
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={applyGift} className="flex gap-2 mb-4">
+                    <input
+                      value={giftInput}
+                      onChange={(e) => setGiftInput(e.target.value.toUpperCase())}
+                      placeholder="Gift card code"
+                      aria-label="Gift card code"
+                      autoComplete="off"
+                      className="flex-1 min-w-0 bg-white border border-brand-border rounded-brand-md px-3 py-2 text-sm font-mono uppercase outline-none focus:border-brand-accent"
+                    />
+                    <button type="submit" disabled={giftBusy || !giftInput.trim()} className="px-4 rounded-brand-md bg-brand-text-primary text-white text-xs font-black uppercase tracking-widest disabled:opacity-50">
+                      {giftBusy ? '…' : 'Apply'}
+                    </button>
+                  </form>
+                )}
+
                 {pointsMax > 0 && (
                   <label className="flex items-start gap-3 mb-4 p-3 rounded-brand-md border border-brand-accent/40 bg-brand-accent/5 cursor-pointer">
                     <input
@@ -637,6 +710,18 @@ const Checkout: React.FC = () => {
                     <span>Total</span>
                     <span className="font-mono not-italic">{formatCurrency(total)}</span>
                   </div>
+                  {giftAmount > 0 && (
+                    <>
+                      <div className="flex justify-between text-sm text-emerald-600 font-bold">
+                        <span>Gift card ••{gift?.last4}</span>
+                        <span className="font-mono">-{formatCurrency(giftAmount)}</span>
+                      </div>
+                      <div className="flex justify-between text-base font-black uppercase tracking-tight">
+                        <span>To pay</span>
+                        <span className="font-mono">{formatCurrency(due)}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <div className="mt-8 pt-6 border-t border-brand-border">

@@ -3,6 +3,7 @@ import prisma from '../config/database.js';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { orderService } from './order.service.js';
+import { amountDue } from '../utils/money.js';
 
 /**
  * Cash on Delivery confirmation. Right after a COD order is placed the customer gets a link
@@ -27,12 +28,12 @@ const check = (orderId: string, token: string) => {
 const summary = async (orderId: string) => {
   const o = await prisma.order.findUnique({
     where: { id: orderId },
-    select: { id: true, status: true, total: true, paymentMethod: true, paymentStatus: true, codConfirmedAt: true, srOrderId: true, createdAt: true, items: { select: { qty: true, variantLabel: true, product: { select: { name: true } } } } },
+    select: { id: true, status: true, total: true, giftCardAmount: true, paymentMethod: true, paymentStatus: true, codConfirmedAt: true, srOrderId: true, createdAt: true, items: { select: { qty: true, variantLabel: true, product: { select: { name: true } } } } },
   });
   if (!o || o.paymentMethod !== 'COD') throw new ApiError(404, 'This link is not valid');
   return {
     orderNumber: o.id.slice(-8).toUpperCase(),
-    total: o.total,
+    total: amountDue(o),
     status: o.status,
     confirmed: !!o.codConfirmedAt,
     canCancel: o.status === 'CONFIRMED' && !o.srOrderId,

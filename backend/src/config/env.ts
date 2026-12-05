@@ -84,6 +84,8 @@ const envSchema = z.object({
 
   /** Days after delivery during which customers can ask for a return/exchange. */
   RETURN_WINDOW_DAYS: z.coerce.number().int().min(0).max(60).default(7),
+  /** How long a gift card can be used, in months */
+  GIFT_CARD_VALID_MONTHS: z.coerce.number().int().min(1).max(120).default(12),
   /** Where returned parcels go (Shiprocket reverse pickup). Falls back to the seller/pickup details. */
   RETURN_NAME: z.string().optional(),
   RETURN_ADDRESS: z.string().optional(),

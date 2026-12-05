@@ -16,6 +16,7 @@ const Footer: React.FC = () => {
         { label: 'AI Fitness Plan', path: '/fitness' },
         { label: 'Progress Tracker', path: '/tracker' },
         { label: 'Wishlist', path: '/wishlist' },
+        { label: 'Gift Cards', path: '/gift-cards' },
       ]
     },
     {

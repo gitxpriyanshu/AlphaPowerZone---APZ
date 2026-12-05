@@ -30,6 +30,7 @@ const LegalPage = lazy(() => import('@pages/legal/LegalPage'));
 const NotFound = lazy(() => import('@pages/NotFound'));
 const Unsubscribe = lazy(() => import('@pages/Unsubscribe'));
 const Reorder = lazy(() => import('@pages/Reorder'));
+const GiftCards = lazy(() => import('@pages/GiftCards'));
 
 // Admin Pages (Lazy)
 const OwnerLogin = lazy(() => import('@pages/OwnerLogin'));
@@ -158,6 +159,7 @@ const App: React.FC = () => {
                       <Route path="/cod-confirm/:id" element={<CodConfirm />} />
                       <Route path="/unsubscribe" element={<Unsubscribe />} />
                       <Route path="/reorder" element={<Reorder />} />
+                      <Route path="/gift-cards" element={<GiftCards />} />
                       <Route path="/orders/:id/tracking" element={<OrderTracking />} />
 
                       {/* Protected User Routes (login required) */}

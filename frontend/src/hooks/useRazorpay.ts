@@ -16,6 +16,8 @@ interface PaymentOptions {
   addressId: string;
   notifyWhatsapp?: boolean;
   couponCode?: string;
+  usePoints?: boolean;
+  giftCardCode?: string;
 }
 
 declare global {
