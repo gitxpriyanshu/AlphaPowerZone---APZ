@@ -40,6 +40,8 @@ export interface CategoryRef {
   name: string;
   slug: string;
   parentId?: string | null;
+  /** How long one unit lasts (days), for reorder reminders */
+  reorderDays?: number | null;
 }
 
 export interface Product {
@@ -68,6 +70,8 @@ export interface Product {
   specs?: Record<string, string> | null;
   hsnCode?: string | null;
   gstRate?: number | null;
+  /** How long one unit lasts (days); null = the category's */
+  reorderDays?: number | null;
   weightGrams?: number | null;
   createdAt: string;
   updatedAt: string;

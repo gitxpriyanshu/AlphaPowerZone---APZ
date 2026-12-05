@@ -8,6 +8,7 @@ import prisma from '../config/database.js';
 import { renderInvoicePdf } from '../services/invoice.service.js';
 import { codStatus, codRespond } from '../services/cod.service.js';
 import { createRefund, settleOrderAfterRefund, refundedSoFar } from '../services/refund.service.js';
+import { buyAgain, reorderItems } from '../services/reorder.service.js';
 
 export const getMyOrders = asyncHandler(async (req: Request, res: Response) => {
   const result = await orderService.getUserOrders(req.user!.id!);
@@ -81,4 +82,15 @@ export const refundOrder = asyncHandler(async (req: Request, res: Response) => {
   const refund = await createRefund({ orderId: id, amount, method, reference: req.body?.reference, note: 'Order refund' });
   await settleOrderAfterRefund(id);
   return res.status(200).json(new ApiResponse(200, refund, 'Refund recorded'));
+});
+
+/** GET /orders/buy-again — products this customer bought, with today's prices. */
+export const getBuyAgain = asyncHandler(async (req: Request, res: Response) => {
+  return res.json(new ApiResponse(200, await buyAgain(req.user!.id!), 'ok'));
+});
+
+/** GET /orders/reorder?u=&t=&i=a,b — items from a reorder reminder, to put back in the cart. */
+export const getReorderItems = asyncHandler(async (req: Request, res: Response) => {
+  const ids = String(req.query.i || '').split(',').map((s) => s.trim()).filter((s) => /^[a-z0-9]{10,40}$/i.test(s));
+  return res.json(new ApiResponse(200, await reorderItems(String(req.query.u || ''), String(req.query.t || ''), ids), 'ok'));
 });

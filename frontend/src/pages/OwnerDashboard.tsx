@@ -64,6 +64,7 @@ import ReturnsManager from '../components/admin/ReturnsManager';
 import StaffManager from '../components/admin/StaffManager';
 import ActivityLog from '../components/admin/ActivityLog';
 import CartRecoveryCard from '../components/admin/CartRecoveryCard';
+import ReorderRemindersCard from '../components/admin/ReorderRemindersCard';
 import ExpiryWatchCard from '../components/admin/ExpiryWatchCard';
 import StockAlertsCard from '../components/admin/StockAlertsCard';
 import GstReport from '../components/admin/GstReport';
@@ -638,6 +639,7 @@ const OwnerDashboard = () => {
                   </div>
                 </div>
                 <CartRecoveryCard />
+                <ReorderRemindersCard canEditCatalog={can('catalog')} onCategoriesChanged={fetchCategories} />
                 {can('catalog') && <div className="mt-6"><ExpiryWatchCard hideWhenClear refreshKey={catalogVersion} onEdit={() => setActiveTab('products')} editLabel="Open" /><StockAlertsCard hideWhenClear refreshKey={catalogVersion} onEdit={() => setActiveTab('products')} editLabel="Open" /></div>}
               </motion.div>
             )}

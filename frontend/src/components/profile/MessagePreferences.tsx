@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import axiosInstance from '@config/axiosInstance';
 
-type Prefs = { emailCartReminders: boolean; whatsappOffers: boolean; hasMobile: boolean };
+type Prefs = { emailCartReminders: boolean; emailReorderReminders: boolean; whatsappOffers: boolean; hasMobile: boolean };
 
 const Toggle: React.FC<{ checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string }> = ({ checked, disabled, onChange, label }) => (
   <button
@@ -56,9 +56,16 @@ const MessagePreferences: React.FC = () => {
       </div>
       <div className="flex items-start gap-4 p-5 border border-brand-border rounded-brand-xl bg-white">
         <div className="flex-1">
-          <p className="text-sm font-bold">WhatsApp offers & cart reminders</p>
+          <p className="text-sm font-bold">"Running low?" reminder emails</p>
+          <p className="text-xs text-brand-text-muted mt-1">A few days before your supplements are likely to run out, we email you a one-tap reorder link. At most one a week.</p>
+        </div>
+        <Toggle label="Running low reminder emails" checked={prefs.emailReorderReminders} disabled={busy} onChange={(v) => update({ emailReorderReminders: v })} />
+      </div>
+      <div className="flex items-start gap-4 p-5 border border-brand-border rounded-brand-xl bg-white">
+        <div className="flex-1">
+          <p className="text-sm font-bold">WhatsApp offers & reminders</p>
           <p className="text-xs text-brand-text-muted mt-1">
-            Occasional offers and cart reminders on WhatsApp. Reply STOP anytime.
+            Occasional offers, cart and restock reminders on WhatsApp. Reply STOP anytime.
             {!prefs.hasMobile && (
               <>
                 {' '}Needs a verified mobile number: <Link to="/login" className="underline">log in with your mobile</Link> once to add it.

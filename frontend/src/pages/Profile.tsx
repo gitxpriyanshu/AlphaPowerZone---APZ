@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { formatCurrency } from '@utils/format';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
 import { 
   User, ShoppingBag, MapPin, Activity, 
-  ShieldCheck, LogOut, Edit3, Bell, Package
+  ShieldCheck, LogOut, Edit3, Bell, Package, RotateCcw
 } from 'lucide-react';
 import { useAuthStore } from '@store/authStore';
 import { useUIStore } from '@store/uiStore';
@@ -19,6 +19,7 @@ import AddressBook from '@components/profile/AddressBook';
 import SecuritySettings from '@components/profile/SecuritySettings';
 import SavedPlans from '@components/profile/SavedPlans';
 import MessagePreferences from '@components/profile/MessagePreferences';
+import BuyAgain from '@components/profile/BuyAgain';
 const Profile: React.FC = () => {
   const { user, setUser, logout } = useAuthStore();
   const { addToast } = useUIStore();
@@ -96,9 +97,19 @@ const Profile: React.FC = () => {
   });
   const emailChanging = formData.email.trim().toLowerCase() !== (user?.email || '').toLowerCase();
 
+  // On a phone the tabs scroll sideways: keep the open one in view (e.g. when a link opens "Buy Again").
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    const btn = nav?.querySelector<HTMLElement>(`[data-tab="${activeTab}"]`);
+    if (!nav || !btn || nav.scrollWidth <= nav.clientWidth) return;
+    nav.scrollTo({ left: btn.offsetLeft - (nav.clientWidth - btn.offsetWidth) / 2, behavior: 'smooth' });
+  }, [activeTab]);
+
   const tabs = [
     { id: 'profile', label: 'My Profile', icon: <User size={18} /> },
     { id: 'orders', label: 'Order History', icon: <ShoppingBag size={18} /> },
+    { id: 'buy-again', label: 'Buy Again', icon: <RotateCcw size={18} /> },
     { id: 'addresses', label: 'Addresses', icon: <MapPin size={18} /> },
     { id: 'fitness', label: 'Fitness Plans', icon: <Activity size={18} /> },
     { id: 'messages', label: 'Messages', icon: <Bell size={18} /> },
@@ -133,10 +144,12 @@ const Profile: React.FC = () => {
             )}
           </div>
 
-          <nav className="flex flex-row lg:flex-col gap-2 overflow-x-auto -mx-6 px-6 lg:mx-0 lg:px-0 pb-2 lg:pb-0" aria-label="Account sections">
+          <nav ref={navRef} className="relative flex flex-row lg:flex-col gap-2 overflow-x-auto -mx-6 px-6 lg:mx-0 lg:px-0 pb-2 lg:pb-0" aria-label="Account sections">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
+                data-tab={tab.id}
+                aria-current={activeTab === tab.id ? 'page' : undefined}
                 onClick={() => setActiveTab(tab.id)}
                 className={cn(
                   "flex items-center gap-3 lg:gap-4 px-4 lg:px-6 py-3 lg:py-4 rounded-brand-md transition-all text-xs lg:text-sm font-black uppercase tracking-widest shrink-0 whitespace-nowrap",
@@ -348,6 +361,12 @@ const Profile: React.FC = () => {
                     </div>
                   )}
                 </div>
+              </motion.div>
+            )}
+
+            {activeTab === 'buy-again' && (
+              <motion.div key="buy-again" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
+                <BuyAgain />
               </motion.div>
             )}
 

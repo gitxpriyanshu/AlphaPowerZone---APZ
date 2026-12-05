@@ -29,6 +29,7 @@ const ResetPassword = lazy(() => import('@pages/auth/ResetPassword'));
 const LegalPage = lazy(() => import('@pages/legal/LegalPage'));
 const NotFound = lazy(() => import('@pages/NotFound'));
 const Unsubscribe = lazy(() => import('@pages/Unsubscribe'));
+const Reorder = lazy(() => import('@pages/Reorder'));
 
 // Admin Pages (Lazy)
 const OwnerLogin = lazy(() => import('@pages/OwnerLogin'));
@@ -154,6 +155,7 @@ const App: React.FC = () => {
                       <Route path="/track-order" element={<TrackOrderEntry />} />
                       <Route path="/cod-confirm/:id" element={<CodConfirm />} />
                       <Route path="/unsubscribe" element={<Unsubscribe />} />
+                      <Route path="/reorder" element={<Reorder />} />
                       <Route path="/orders/:id/tracking" element={<OrderTracking />} />
 
                       {/* Protected User Routes (login required) */}

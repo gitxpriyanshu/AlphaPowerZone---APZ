@@ -119,6 +119,8 @@ export const productInputSchema = z.object({
   /// A size chart picked for this product only ('' / null = use the category's chart)
   sizeChartId: z.string().optional().nullable().transform((v) => (v ? v : null)),
   fitNote: z.string().trim().max(160, 'Keep the fit note short (160 characters)').optional().nullable().transform((v) => (v ? v : null)),
+  /// How long one unit lasts (days) for "running low?" reminders (null = the category's)
+  reorderDays: z.coerce.number().int('Days must be a whole number').min(1).max(365, 'At most 365 days').optional().nullable(),
   tags: z.array(z.string().max(40)).max(30).optional(),
   isActive: z.boolean().optional(),
   isFeatured: z.boolean().optional(),

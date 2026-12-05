@@ -18,14 +18,14 @@ const NotFound: React.FC = () => {
         className="absolute w-[800px] h-[800px] border-[100px] border-brand-accent/20 rounded-full blur-3xl pointer-events-none"
       />
 
-      <div className="text-center space-y-12 relative z-10">
+      <div className="w-full min-w-0 text-center space-y-12 relative z-10">
         <motion.div
           initial={{ opacity: 0, scale: 0.5 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ type: "spring", damping: 10 }}
           className="relative inline-block"
         >
-          <span className="text-[180px] md:text-[250px] font-black font-display italic uppercase tracking-tighter leading-none opacity-5">
+          <span className="text-[120px] sm:text-[180px] md:text-[250px] font-black font-display italic uppercase tracking-tighter leading-none opacity-5">
             404
           </span>
           <div className="absolute inset-0 flex items-center justify-center">
@@ -34,7 +34,7 @@ const NotFound: React.FC = () => {
         </motion.div>
 
         <div className="space-y-4">
-          <h1 className="text-4xl md:text-5xl font-black font-display italic uppercase tracking-tighter">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-black font-display italic uppercase tracking-tighter">
             System <span className="text-brand-accent">Interrupted</span>
           </h1>
           <p className="text-brand-text-secondary text-sm md:text-base max-w-md mx-auto">
