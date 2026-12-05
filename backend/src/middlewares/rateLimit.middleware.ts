@@ -1,5 +1,7 @@
-import rateLimit, { ipKeyGenerator, Options } from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator, MemoryStore, Options, Store, IncrementResponse } from 'express-rate-limit';
+import { RedisStore } from 'rate-limit-redis';
 import { Request, Response } from 'express';
+import { getRedis, withTimeout } from '../config/redis.js';
 
 /**
  * Rate limiters.
@@ -9,9 +11,53 @@ import { Request, Response } from 'express';
  * 30-requests-per-IP limiter caused false 429 errors). Login is limited per EMAIL,
  * which stops password guessing even if the attacker rotates IPs.
  *
- * Note: these use in-memory stores. With more than one backend instance, switch to
- * a Redis store (rate-limit-redis) so limits are shared.
+ * Counts live in Redis when REDIS_URL is set (shared by every backend instance and kept across
+ * restarts), otherwise in memory. If Redis is slow or down, each limiter quietly switches to
+ * its in-memory count, so shoppers are never blocked and logins stay protected.
  */
+
+/** Redis first, in-memory fallback. */
+class SharedStore implements Store {
+  private memory = new MemoryStore();
+  private redis: RedisStore | null;
+  prefix: string;
+
+  constructor(name: string) {
+    this.prefix = `rl:${name}:`;
+    const c = getRedis();
+    this.redis = c ? new RedisStore({ prefix: this.prefix, sendCommand: (...args: string[]) => c.sendCommand(args) }) : null;
+  }
+
+  init(options: Options) {
+    this.memory.init(options);
+    this.redis?.init(options).catch(() => {
+      /* Redis not reachable yet: the store reloads its script on first use */
+    });
+  }
+
+  async increment(key: string): Promise<IncrementResponse> {
+    if (this.redis && getRedis()?.isReady) {
+      try {
+        return await withTimeout(this.redis.increment(key), 500);
+      } catch {
+        /* fall through to memory */
+      }
+    }
+    return this.memory.increment(key);
+  }
+
+  async decrement(key: string) {
+    await Promise.allSettled([this.memory.decrement(key), this.redis && getRedis()?.isReady ? withTimeout(this.redis.decrement(key), 500) : null]);
+  }
+
+  async resetKey(key: string) {
+    await Promise.allSettled([this.memory.resetKey(key), this.redis && getRedis()?.isReady ? withTimeout(this.redis.resetKey(key), 500) : null]);
+  }
+
+  shutdown() {
+    this.memory.shutdown();
+  }
+}
 
 const ip = (req: Request) => ipKeyGenerator(req.ip || '0.0.0.0');
 
@@ -28,6 +74,7 @@ const base: Partial<Options> = {
 /** Anonymous public endpoints (pincode lookup, reviews list, guest tracking): per IP. */
 export const publicRateLimiter = rateLimit({
   ...base,
+  store: new SharedStore('public'),
   windowMs: 15 * 60 * 1000,
   limit: 300,
   keyGenerator: ip,
@@ -37,6 +84,7 @@ export const publicRateLimiter = rateLimit({
 /** Login / register / owner sign-in: per email address (falls back to IP). */
 export const loginRateLimiter = rateLimit({
   ...base,
+  store: new SharedStore('login'),
   windowMs: 15 * 60 * 1000,
   limit: 10,
   keyGenerator: (req: Request) => {
@@ -51,6 +99,7 @@ export const loginRateLimiter = rateLimit({
 /** Stricter limiter for the owner/admin sign-in. */
 export const ownerLoginRateLimiter = rateLimit({
   ...base,
+  store: new SharedStore('owner-login'),
   windowMs: 15 * 60 * 1000,
   limit: 5,
   keyGenerator: (req: Request) => {
@@ -63,6 +112,7 @@ export const ownerLoginRateLimiter = rateLimit({
 /** Normal logged-in activity (wishlist, addresses, tracker, reviews, orders): per user. Use AFTER verifyJWT. */
 export const userRateLimiter = rateLimit({
   ...base,
+  store: new SharedStore('user'),
   windowMs: 15 * 60 * 1000,
   limit: 600,
   keyGenerator: (req: Request) => (req.user?.id ? `user:${req.user.id}` : `ip:${ip(req)}`),
@@ -72,6 +122,7 @@ export const userRateLimiter = rateLimit({
 /** Checkout / payment calls: per user. Use AFTER verifyJWT. */
 export const checkoutRateLimiter = rateLimit({
   ...base,
+  store: new SharedStore('checkout'),
   windowMs: 15 * 60 * 1000,
   limit: 40,
   keyGenerator: (req: Request) => (req.user?.id ? `checkout:${req.user.id}` : `checkout-ip:${ip(req)}`),
@@ -81,6 +132,7 @@ export const checkoutRateLimiter = rateLimit({
 /** AI plan generation is expensive (LLM quota): per user. Use AFTER verifyJWT. */
 export const aiRateLimiter = rateLimit({
   ...base,
+  store: new SharedStore('ai'),
   windowMs: 60 * 60 * 1000,
   limit: 10,
   keyGenerator: (req: Request) => (req.user?.id ? `ai:${req.user.id}` : `ai-ip:${ip(req)}`),
@@ -96,6 +148,7 @@ export const authRateLimiter = userRateLimiter;
  */
 export const otpSendIpLimiter = rateLimit({
   ...base,
+  store: new SharedStore('otp-ip'),
   windowMs: 60 * 60 * 1000,
   limit: 20,
   keyGenerator: (req: Request) => `otp-ip:${ip(req)}`,

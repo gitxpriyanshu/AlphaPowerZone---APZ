@@ -1,4 +1,4 @@
-import nodemailer, { Transporter } from 'nodemailer';
+import nodemailer, { Transporter, type SendMailOptions } from 'nodemailer';
 import prisma from '../config/database.js';
 import { env } from '../config/env.js';
 import { renderInvoicePdf, isInvoiceable } from './invoice.service.js';
@@ -154,7 +154,7 @@ const send = async (
   to: string,
   subject: string,
   html: string,
-  attachments?: nodemailer.SendMailOptions['attachments'],
+  attachments?: SendMailOptions['attachments'],
   headers?: Record<string, string>
 ) => {
   const t = getTransporter();

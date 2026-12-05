@@ -97,6 +97,17 @@ const envSchema = z.object({
   CART_REMINDER_CHECK_MINUTES: z.coerce.number().int().min(1).max(120).default(10),
   /** Optional coupon code mentioned in the second reminder (create it in the dashboard first). */
   CART_REMINDER_COUPON: z.string().max(30).optional(),
+
+  /** Error tracking (sentry.io). Errors are only logged when unset. */
+  SENTRY_DSN: z.string().url().optional(),
+  SENTRY_ENVIRONMENT: z.string().optional(),
+  /** Set automatically by Render: the deployed git commit, used as the release/version. */
+  RENDER_GIT_COMMIT: z.string().optional(),
+  /**
+   * Shared Redis (e.g. Upstash, Render Key Value) for rate limits, so limits hold across several
+   * backend instances and restarts. Without it, limits are kept in memory (fine for one instance).
+   */
+  REDIS_URL: z.string().url().optional(),
 });
 
 // Treat empty values (e.g. `SMTP_PORT=` copied from .env.example) as not set.

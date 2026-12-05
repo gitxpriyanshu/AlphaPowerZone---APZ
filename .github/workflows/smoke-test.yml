@@ -1,0 +1,37 @@
+name: Smoke test
+
+# Checks the live site from the outside after every successful Vercel production deploy
+# (and on demand). Read-only: about 30 GET requests, no logins, no orders, no data changes.
+# A failed run means something customers rely on is broken; GitHub emails you.
+#
+# Uses the repository variable SITE_URL (e.g. https://alpha-power-zone-apz.vercel.app) when set,
+# otherwise the URL Vercel reports for the deployment.
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Site to check (default: the SITE_URL repository variable)'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the live site
+        env:
+          TARGET: ${{ inputs.url || vars.SITE_URL || github.event.deployment_status.environment_url }}
+        run: |
+          if [ -z "$TARGET" ]; then echo "::warning::No site URL: set the SITE_URL repository variable."; exit 0; fi
+          node scripts/smoke-test.mjs "$TARGET"

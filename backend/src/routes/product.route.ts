@@ -1,17 +1,21 @@
 import { Router } from 'express';
 import * as productController from '../controllers/product.controller.js';
 import { adminWith, optionalOwner } from '../middlewares/ownerAuth.middleware.js';
+import { publicCache, clearPublicCacheOnWrite } from '../middlewares/publicCache.middleware.js';
 
 const router = Router();
 
-router.get('/', optionalOwner, productController.getProducts);
-router.get('/categories', productController.getCategories);
-router.get('/facets', productController.getFacets);
-router.get('/brands', optionalOwner, productController.getBrands);
+// Shopper catalog reads are cached for a few seconds; any successful catalog change clears it.
+router.use(clearPublicCacheOnWrite);
+
+router.get('/', optionalOwner, publicCache, productController.getProducts);
+router.get('/categories', publicCache, productController.getCategories);
+router.get('/facets', publicCache, productController.getFacets);
+router.get('/brands', optionalOwner, publicCache, productController.getBrands);
 router.post('/brands', ...adminWith('catalog'), productController.createBrand);
 router.put('/brands/:id', ...adminWith('catalog'), productController.updateBrand);
 router.delete('/brands/:id', ...adminWith('catalog'), productController.deleteBrand);
-router.get('/:slug', optionalOwner, productController.getProductBySlug);
+router.get('/:slug', optionalOwner, publicCache, productController.getProductBySlug);
 router.post('/', ...adminWith('catalog'), productController.createProduct);
 router.put('/reassign-products', ...adminWith('catalog'), productController.reassignProducts);
 router.put('/:id', ...adminWith('catalog'), productController.updateProduct);

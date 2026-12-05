@@ -6,11 +6,12 @@
   "scripts": {
     "start": "node dist/server.js",
     "build": "npx prisma generate && tsc",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
     "dev": "tsx watch server.ts",
     "seed": "prisma db seed",
     "owner:set-password": "tsx scripts/set-owner-password.ts",
-    "images:migrate": "tsx scripts/migrate-images-to-cloudinary.ts"
+    "images:migrate": "tsx scripts/migrate-images-to-cloudinary.ts",
+    "typecheck": "tsc --noEmit -p ."
   },
   "prisma": {
     "seed": "ts-node src/config/env.ts && ts-node prisma/seed.ts"
@@ -26,6 +27,7 @@
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
+    "@sentry/node": "^11.23.0",
     "@types/bcrypt": "^6.0.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/compression": "^1.8.1",
@@ -35,29 +37,30 @@
     "@types/morgan": "^1.9.10",
     "@types/multer": "^2.1.0",
     "@types/node": "^25.6.0",
-    "@types/nodemailer": "^8.0.0",
+    "@types/nodemailer": "^8.0.2",
     "axios": "^1.14.0",
     "axios-retry": "^4.5.0",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.3",
-    "cloudinary": "^1.41.3",
+    "cloudinary": "^2.11.0",
     "compression": "^1.8.1",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "express-rate-limit": "^8.4.1",
+    "express-rate-limit": "^8.7.5",
     "form-data": "^4.0.5",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.10.1",
     "multer": "^2.1.1",
-    "multer-storage-cloudinary": "^4.0.0",
-    "nodemailer": "^8.0.6",
+    "nodemailer": "^10.6.3",
     "nodemon": "^3.1.11",
     "pdfkit": "^0.15.2",
     "prisma": "^5.22.0",
+    "rate-limit-redis": "^6.0.2",
     "razorpay": "^2.9.6",
+    "redis": "^6.4.0",
     "typescript": "^6.0.3",
     "zod": "^4.3.6"
   }
