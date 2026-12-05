@@ -37,8 +37,7 @@ import {
   FiPackage,
   FiEdit3,
   FiTrash2,
-  FiDownload
-} from 'react-icons/fi';
+  FiDownload, FiFileText } from 'react-icons/fi';
 import { FaIndianRupeeSign } from "react-icons/fa6";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useAuth } from '../context/AuthContext';
@@ -59,6 +58,7 @@ import ActivityLog from '../components/admin/ActivityLog';
 import CartRecoveryCard from '../components/admin/CartRecoveryCard';
 import ExpiryWatchCard from '../components/admin/ExpiryWatchCard';
 import StockAlertsCard from '../components/admin/StockAlertsCard';
+import GstReport from '../components/admin/GstReport';
 import BulkUploadModal, { downloadCatalogCsv } from '../components/admin/BulkUploadModal';
 import { toCsv, saveFile, istDate } from '../utils/csv';
 import ChangePasswordModal from '../components/admin/ChangePasswordModal';
@@ -401,6 +401,7 @@ const OwnerDashboard = () => {
     { id: 'returns', label: 'Returns', icon: FiRefreshCw, perm: 'returns' },
     { id: 'coupons', label: 'Coupons', icon: FiPercent, perm: 'coupons' },
     { id: 'customers', label: 'Customers', icon: FiUsers, perm: 'customers' },
+    { id: 'gst', label: 'GST Report', icon: FiFileText, perm: 'reports' },
     { id: 'staff', label: 'Staff', icon: FiUsers, perm: 'staff' },
     { id: 'activity', label: 'Activity', icon: FiActivity, perm: 'staff' },
     { id: 'settings', label: 'Settings', icon: FiSettings, perm: 'staff' },
@@ -682,6 +683,7 @@ const OwnerDashboard = () => {
               </motion.div>
             )}
             {activeTab === 'staff' && (<motion.div key="staff" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><StaffManager /></motion.div>)}
+            {activeTab === 'gst' && (<motion.div key="gst" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><GstReport /></motion.div>)}
             {activeTab === 'activity' && (<motion.div key="activity" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><ActivityLog /></motion.div>)}
             {activeTab === 'returns' && (<motion.div key="returns" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><ReturnsManager /></motion.div>)}
             {activeTab === 'coupons' && (<motion.div key="coupons" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><CouponManager /></motion.div>)}

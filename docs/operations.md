@@ -143,3 +143,16 @@ npm test
 2. Shop page blank but the API is fine: Vercel → Deployments: roll back to the last good deployment.
 3. A bad backend deploy: Render → Events → roll back to the previous deploy.
 4. Look in Sentry for the first error around the time it started.
+
+## 10. Monthly GST filing
+
+Dashboard → **GST Report** (staff with the "reports" permission). Pick the month (it opens on last month).
+
+- The numbers are worked out the same way as the invoice PDFs, so they always match what customers received.
+- **Cancelled invoices**: orders cancelled, returned to origin (RTO) or refunded without being delivered are left out of sales and counted as cancelled in "Documents issued".
+- **Returns**: refunds processed in the month on delivered orders reduce that month's figures (B2CS and HSN are net of returns).
+- **B2CL**: inter-state invoices above ₹1,00,000 are listed one by one, as GSTR-1 needs.
+- Before filing, set `SELLER_GSTIN` and `SELLER_STATE` on Render, and give every product a GST rate and HSN code. The report warns you when something is missing.
+- Download the five CSV files (Sales register, Returns, B2CS, B2CL, HSN summary) and send them to your CA. B2CS, B2CL and HSN use the GST offline tool's column names.
+- Download and keep the files when you file: a past month can change if one of its orders is cancelled later.
+- This covers sales on your own website to unregistered customers (B2C). Purchases (input tax credit) are not in it: your CA takes those from GSTR-2B.
