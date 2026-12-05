@@ -11,7 +11,7 @@ export const PERMISSIONS = [
   'shipping', // book/cancel courier, labels, tracking
   'returns', // handle return/exchange requests
   'refunds', // send money back
-  'coupons', // create/edit coupons
+  'coupons', // create/edit coupons, reward points and invite settings
   'customers', // customer list
   'reports', // sales overview and charts
   'staff', // manage staff and read the activity log

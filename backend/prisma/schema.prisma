@@ -38,6 +38,14 @@ model User {
   /// SHA-256 of the emailed "reset your password" token (the token itself is never stored)
   resetTokenHash        String?           @unique
   resetTokenExpires     DateTime?
+  /// Share code for "invite a friend", e.g. PRIYA7KX (made the first time they open Rewards)
+  referralCode          String?           @unique
+  /// The customer whose link brought them (set once, within 30 days of joining, before any order)
+  referredById          String?
+  referredAt            DateTime?
+  referredBy            User?             @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals             User[]            @relation("Referrals")
+  pointsEntries         PointsEntry[]
   addresses             Address[]
   cart                  CartItem[]
   cartReminders         CartReminder[]
@@ -49,6 +57,8 @@ model User {
   stockAlerts           StockAlert[]
   wishlist              WishlistItem[]
   questions             ProductQuestion[]
+
+  @@index([referredById])
 }
 
 model Address {
@@ -201,8 +211,12 @@ model Order {
   subtotal           Float
   /// All discounts (combo + coupon, rupees), already taken off the total
   discount           Float             @default(0)
-  /// The combo part of `discount` (the rest is the coupon)
+  /// The combo part of `discount`
   comboDiscount      Float             @default(0)
+  /// Reward points spent on this order (1 point = ₹1), also part of `discount`. The rest is the coupon.
+  pointsUsed         Int               @default(0)
+  /// When points for this order (and the friend's referral reward) were worked out, after the return window
+  rewardsSettledAt   DateTime?
   couponCode         String?
   shipping           Float             @default(0)
   tax                Float             @default(0)
@@ -246,6 +260,7 @@ model Order {
   exchangeFor        ReturnRequest?    @relation("ExchangeOrder")
   refunds            Refund[]
   couponRedemption   CouponRedemption?
+  pointsEntries      PointsEntry[]
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -269,8 +284,10 @@ model OrderItem {
   gstRate          Float?
   qty              Int
   price            Float
-  /// Share of the order coupon discount on this line (rupees, whole line)
+  /// Combo + coupon + points discount on this line (rupees, whole line)
   discount         Float           @default(0)
+  /// The reward-points part of `discount` (given back as points if this line is returned)
+  pointsShare      Float           @default(0)
   wholesalePrice   Float           @default(0)
   /// When this is likely running low (from the product's reorder days); null = not a refill item
   reorderDueAt     DateTime?
@@ -812,4 +829,53 @@ model ReorderReminder {
 
   @@index([userId, sentAt])
   @@index([sentAt])
+}
+
+/// Reward points and "invite a friend" settings: a single row (id 1). Off until the owner switches it on.
+model RewardSettings {
+  id               Int       @id @default(1)
+  enabled          Boolean   @default(false)
+  /// Points per ₹100 paid for goods (1 point = ₹1), i.e. percent back
+  earnPercent      Int       @default(2)
+  /// Most of an order (after other discounts, before shipping) that points can pay, percent
+  maxRedeemPercent Int       @default(20)
+  /// Points a new customer gets for joining with a friend's link
+  friendPoints     Int       @default(100)
+  /// Points the inviting customer gets once that friend's first order is delivered and kept
+  referrerPoints   Int       @default(100)
+  /// The friend's order must be at least this much (rupees, without shipping) for the reward
+  referralMinOrder Int       @default(499)
+  /// Only orders placed after this earn points (set when first switched on)
+  startedAt        DateTime?
+  updatedAt        DateTime  @updatedAt
+}
+
+enum PointsKind {
+  EARN
+  REFERRAL_WELCOME
+  REFERRAL_REWARD
+  RETURN
+  ADJUST
+}
+
+/// Points added (or taken off by the owner). Points spent are Order.pointsUsed.
+/// An entry tied to an order stops counting if that order is cancelled or refunded.
+model PointsEntry {
+  id        String     @id @default(cuid())
+  userId    String
+  points    Int
+  kind      PointsKind
+  /// Makes each award happen once: earn:<orderId>, welcome:<userId>, ref:<friendId>, return:<returnId>
+  key       String?    @unique
+  orderId   String?
+  note      String?
+  /// Staff member who made a manual adjustment
+  ownerId   String?
+  createdAt DateTime   @default(now())
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order     Order?     @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([orderId])
+  @@index([kind, createdAt])
 }

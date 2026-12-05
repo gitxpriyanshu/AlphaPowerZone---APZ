@@ -24,6 +24,7 @@ import toast from 'react-hot-toast';
 
 import { useRazorpay } from '@hooks/useRazorpay';
 import { useComboCheck } from '@hooks/useComboCheck';
+import { useRewardsConfig } from '@hooks/useRewards';
 import { paymentService } from '@services/paymentService';
 
 const Checkout: React.FC = () => {
@@ -54,7 +55,26 @@ const Checkout: React.FC = () => {
   const combo = useComboCheck(items);
   const afterDiscounts = Math.round((subtotal - combo.comboDiscount - couponDiscount) * 100) / 100;
   const shipping = afterDiscounts > BUSINESS.policy.freeShippingAbove ? 0 : BUSINESS.policy.shippingFee;
-  const total = Math.round((afterDiscounts + shipping) * 100) / 100;
+  // Reward points: how many can go on this order (server works out balance and cap).
+  const { data: rewardsCfg } = useRewardsConfig();
+  const [usePoints, setUsePoints] = useState(false);
+  const { data: pointsQuote } = useQuery({
+    queryKey: ['points-quote', cartKey, coupon?.code],
+    queryFn: async () =>
+      (
+        await axiosInstance.post(
+          '/payments/quote',
+          { couponCode: coupon?.code, usePoints: true, cartItems: items.map((i) => ({ productId: i.product.id, variantId: i.variant?.id, qty: i.quantity })) },
+          { silent: true }
+        )
+      ).data.data as { pointsMax: number; pointsBalance: number },
+    enabled: isAuthenticated && !!rewardsCfg?.enabled && items.length > 0,
+    staleTime: 30_000,
+    retry: false,
+  });
+  const pointsMax = pointsQuote?.pointsMax ?? 0;
+  const pointsUsed = usePoints ? pointsMax : 0;
+  const total = Math.round((afterDiscounts - pointsUsed + shipping) * 100) / 100;
 
   const applyCoupon = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -185,6 +205,7 @@ const Checkout: React.FC = () => {
       addressId: selectedAddressId,
       notifyWhatsapp,
       couponCode: coupon?.code,
+      usePoints: pointsUsed > 0,
     };
 
     if (paymentMethod === 'razorpay') {
@@ -561,6 +582,24 @@ const Checkout: React.FC = () => {
                   </form>
                 )}
 
+                {pointsMax > 0 && (
+                  <label className="flex items-start gap-3 mb-4 p-3 rounded-brand-md border border-brand-accent/40 bg-brand-accent/5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={usePoints}
+                      onChange={(e) => setUsePoints(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-brand-accent"
+                    />
+                    <span className="text-sm">
+                      <span className="font-bold">Use {pointsMax.toLocaleString('en-IN')} points, save ₹{pointsMax.toLocaleString('en-IN')}</span>
+                      <span className="block text-xs text-brand-text-muted mt-0.5">
+                        You have {(pointsQuote?.pointsBalance ?? 0).toLocaleString('en-IN')} points
+                        {pointsMax < (pointsQuote?.pointsBalance ?? 0) ? ` · up to ${rewardsCfg?.maxRedeemPercent}% of an order` : ''}
+                      </span>
+                    </span>
+                  </label>
+                )}
+
                 <div className="space-y-3 pt-6 border-t border-brand-border">
                   <div className="flex justify-between text-sm text-brand-text-secondary">
                     <span>Subtotal</span>
@@ -582,6 +621,12 @@ const Checkout: React.FC = () => {
                     <div className="flex justify-between text-sm text-emerald-600 font-bold">
                       <span>Coupon ({coupon?.code})</span>
                       <span className="font-mono">-{formatCurrency(couponDiscount)}</span>
+                    </div>
+                  )}
+                  {pointsUsed > 0 && (
+                    <div className="flex justify-between text-sm text-emerald-600 font-bold">
+                      <span>Reward points</span>
+                      <span className="font-mono">-{formatCurrency(pointsUsed)}</span>
                     </div>
                   )}
                   <div className="flex justify-between text-sm text-brand-text-secondary">

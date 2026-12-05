@@ -220,6 +220,12 @@ const OrderTracking: React.FC = () => {
               )}
               
               <div className="mt-8 pt-8 border-t border-brand-border space-y-3">
+                {order.pointsUsed > 0 && (
+                  <div className="flex justify-between items-center text-sm text-emerald-600 font-bold">
+                    <span>Paid with reward points</span>
+                    <span className="font-mono">-{formatCurrency(order.pointsUsed)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center text-lg mt-6 pt-6 border-t border-brand-border">
                   <span className="font-black italic uppercase">Total</span>
                   <span className="font-mono font-bold">{formatCurrency(order.total)}</span>

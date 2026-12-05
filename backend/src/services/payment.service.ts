@@ -14,6 +14,7 @@ import { notifyOrder } from './notification.service.js';
 import { markCartRecovered } from './cartReminder.service.js';
 import { markStockAlertsOrdered } from './stockAlert.service.js';
 import { markReorderConverted } from './reorder.service.js';
+import { getSettings, balanceOf, redeemable } from './rewards.service.js';
 
 /** Shipping rules (TODO: make these editable from the owner dashboard). */
 export const FREE_SHIPPING_THRESHOLD = 999;
@@ -39,12 +40,14 @@ export const checkoutSchema = z.object({
     /** Customer ticked "send me order updates on WhatsApp". */
     notifyWhatsapp: z.boolean().optional(),
     couponCode: z.string().trim().max(40).optional().nullable(),
+    /** Pay part of the order with reward points (as many as allowed). */
+    usePoints: z.boolean().optional(),
   }),
 });
 
 /** Request body for /payments/quote: the cart and an optional coupon, no address needed. */
 export const quoteSchema = z.object({
-  body: checkoutSchema.shape.body.pick({ cartItems: true, couponCode: true }),
+  body: checkoutSchema.shape.body.pick({ cartItems: true, couponCode: true, usePoints: true }),
 });
 
 type CartInput = z.infer<typeof checkoutSchema>['body']['cartItems'];
@@ -67,8 +70,10 @@ export type PricedItem = {
   qty: number;
   price: number;
   wholesalePrice: number;
-  /** Combo + coupon discount on this line (rupees, whole line) */
+  /** Combo + coupon + points discount on this line (rupees, whole line) */
   discount: number;
+  /** The points part of `discount` */
+  pointsShare: number;
 };
 
 /**
@@ -130,6 +135,7 @@ export const priceItems = async (cartItems: CartInput) => {
       price: variant.price,
       wholesalePrice: variant.wholesalePrice,
       discount: 0,
+      pointsShare: 0,
     });
   }
 
@@ -138,10 +144,11 @@ export const priceItems = async (cartItems: CartInput) => {
 
 /**
  * Price a cart for checkout: lines, combo savings, coupon discount (checked against the total
- * after combos), both split across lines for the GST invoice, shipping (free above the
- * threshold, measured after discounts) and total. `discount` is combo + coupon.
+ * after combos), reward points (if asked, up to the cap), all split across lines for the GST
+ * invoice, shipping (free above the threshold, measured after combo + coupon, before points)
+ * and total. `discount` is combo + coupon + points.
  */
-export const priceWithCoupon = async (userId: string, cartItems: CartInput, couponCode?: string | null) => {
+export const priceWithCoupon = async (userId: string, cartItems: CartInput, couponCode?: string | null, usePoints = false) => {
   const priced = await priceItems(cartItems);
   const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -162,10 +169,24 @@ export const priceWithCoupon = async (userId: string, cartItems: CartInput, coup
     );
     items = items.map((item, idx) => ({ ...item, discount: round(item.discount + shares[idx].discount) }));
   }
-  const discount = round(combo.comboDiscount + couponDiscount);
-  const afterDiscount = round(priced.subtotal - discount);
+  const afterDiscount = round(priced.subtotal - combo.comboDiscount - couponDiscount);
   const shipping = afterDiscount > FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
-  const total = round(afterDiscount + shipping);
+
+  // Reward points: whole rupees, up to the store's cap on this order.
+  const rewards = await getSettings();
+  const pointsBalance = rewards.enabled ? await balanceOf(userId) : 0;
+  const pointsMax = redeemable(pointsBalance, afterDiscount, rewards);
+  const pointsUsed = usePoints ? pointsMax : 0;
+  if (pointsUsed > 0) {
+    const shares = allocateDiscount(
+      items.map((i) => ({ price: (i.price * i.qty - i.discount) / i.qty, qty: i.qty })),
+      pointsUsed
+    );
+    items = items.map((item, idx) => ({ ...item, discount: round(item.discount + shares[idx].discount), pointsShare: shares[idx].discount }));
+  }
+
+  const discount = round(combo.comboDiscount + couponDiscount + pointsUsed);
+  const total = round(afterDiscount - pointsUsed + shipping);
   return {
     items,
     subtotal: priced.subtotal,
@@ -173,6 +194,9 @@ export const priceWithCoupon = async (userId: string, cartItems: CartInput, coup
     comboDiscount: combo.comboDiscount,
     couponDiscount,
     combos: combo.applied,
+    pointsUsed,
+    pointsBalance,
+    pointsMax,
     shipping,
     total,
     coupon,
@@ -180,12 +204,12 @@ export const priceWithCoupon = async (userId: string, cartItems: CartInput, coup
   };
 };
 
-export const priceCart = async (userId: string, addressId: string, cartItems: CartInput, couponCode?: string | null) => {
+export const priceCart = async (userId: string, addressId: string, cartItems: CartInput, couponCode?: string | null, usePoints = false) => {
   const address = await prisma.address.findUnique({ where: { id: addressId } });
   if (!address || address.userId !== userId || address.archivedAt) {
     throw new ApiError(404, 'Address not found. Please pick your address again.');
   }
-  const priced = await priceWithCoupon(userId, cartItems, couponCode);
+  const priced = await priceWithCoupon(userId, cartItems, couponCode, usePoints);
   return { ...priced, notes: undefined as string | undefined, pincode: address.pincode };
 };
 

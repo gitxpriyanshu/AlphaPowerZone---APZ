@@ -6,6 +6,7 @@ import { initMonitoring, flushMonitoring, reportError } from './src/config/monit
 import { getRedis, closeRedis } from './src/config/redis.js';
 import { startCartReminderJob, stopCartReminderJob } from './src/services/cartReminder.service.js';
 import { startReorderJob, stopReorderJob } from './src/services/reorder.service.js';
+import { startRewardsJob, stopRewardsJob } from './src/services/rewards.service.js';
 import { startExpiryJob, stopExpiryJob } from './src/services/expiry.service.js';
 import { startStockAlertJob, stopStockAlertJob } from './src/services/stockAlert.service.js';
 import { ensureSearchText } from './src/services/searchIndex.service.js';
@@ -35,6 +36,7 @@ const startServer = async () => {
         console.log(`🚀 Server running in ${env.NODE_ENV} mode on port ${PORT}`);
         startCartReminderJob();
         startReorderJob();
+        startRewardsJob();
         startExpiryJob();
         startStockAlertJob();
         // Fill in search text for products that don't have it yet (first deploy, seed scripts).
@@ -74,6 +76,7 @@ const shutdown = async (signal: string, code = 0) => {
   console.log(`${signal} received: shutting down gracefully...`);
   stopCartReminderJob();
   stopReorderJob();
+  stopRewardsJob();
   stopExpiryJob();
   stopStockAlertJob();
 
