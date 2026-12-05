@@ -77,3 +77,7 @@ export const defaultSelection = (variants: ProductVariant[]): Selection => {
 /** Unit price of a cart line: the variant's price, falling back to the product's. */
 export const linePrice = (item: { product: Product; variant?: ProductVariant }) =>
   item.variant?.price ?? item.product.price;
+
+/** "2027-03-31T00:00:00.000Z" → "Mar 2027" (dates are stored as calendar days in UTC). */
+export const formatBestBefore = (iso?: string | null) =>
+  iso ? new Date(iso).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : null;

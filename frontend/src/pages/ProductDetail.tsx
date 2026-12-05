@@ -24,7 +24,7 @@ import { BUSINESS } from '@constants/business';
 import { AUDIENCE_LABELS } from '@typeDefs/product';
 import {
   activeVariants, optionFieldsOf, optionValues, findVariant, isValueAvailable, isValueValid,
-  defaultSelection, priceRange, variantLabel, OPTION_LABELS, type OptionField, type Selection,
+  defaultSelection, priceRange, variantLabel, formatBestBefore, OPTION_LABELS, type OptionField, type Selection,
 } from '@utils/variants';
 
 const ProductDetail: React.FC = () => {
@@ -260,6 +260,12 @@ const ProductDetail: React.FC = () => {
                 {stock > 10 ? "In Stock - Ready to Ship" : stock > 0 ? `Only ${stock} Left in Stock` : selectedVariant ? "This option is out of stock" : "Currently Out of Stock"}
               </span>
             </div>
+            {formatBestBefore(selectedVariant?.expiryDate) && (
+              <p className="text-xs font-bold text-brand-text-secondary -mt-3">
+                Best before: <span className="text-brand-text-primary">{formatBestBefore(selectedVariant?.expiryDate)}</span>
+                {selectedVariant?.batchNo && <span className="text-brand-text-muted"> • Batch {selectedVariant.batchNo}</span>}
+              </p>
+            )}
 
             {/* Option selectors (size / colour / flavour / weight) */}
             {optionFields.map((field) => (

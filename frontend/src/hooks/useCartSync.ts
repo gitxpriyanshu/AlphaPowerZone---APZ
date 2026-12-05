@@ -27,9 +27,17 @@ const toPayload = (items: CartItem[]) =>
     .map((i) => ({ variantId: variantIdOf(i), qty: Math.max(1, Math.min(MAX_QTY_PER_ITEM, i.quantity)) }))
     .filter((l): l is { variantId: string; qty: number } => !!l.variantId);
 
-const save = (items: CartItem[]) =>
+/**
+ * Owner/staff screens send the staff token, not the customer's, so the customer cart can't be
+ * reached there (it would answer 401 and sign the owner out). Skip syncing on those screens.
+ */
+const inOwnerArea = () => window.location.pathname.startsWith('/owner');
+
+const save = async (items: CartItem[]) => {
+  if (inOwnerArea()) return;
   // Quiet: a failed background save must not show the customer an error toast.
-  axiosInstance.put('/cart', { items: toPayload(items) }, { silent: true }).catch(() => undefined);
+  await axiosInstance.put('/cart', { items: toPayload(items) }, { silent: true }).catch(() => undefined);
+};
 
 const merge = (local: CartItem[], remote: CartItem[]) => {
   const out = [...local];
@@ -63,6 +71,7 @@ export const useCartSync = () => {
     const start = async () => {
       // Merge once per login, before we start saving (so we never overwrite the saved cart first).
       if (syncedFor.current !== token) {
+        if (inOwnerArea()) return; // merged next time the shop is opened
         try {
           const { data } = await axiosInstance.get('/cart', { silent: true });
           if (cancelled) return;

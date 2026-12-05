@@ -14,7 +14,7 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 /** Owner/admin screens use the owner token; every other page uses the customer token. */
 const isOwnerArea = () =>
   typeof window !== 'undefined' &&
-  (window.location.pathname.startsWith('/owner') || window.location.pathname.startsWith('/admin'));
+  window.location.pathname.startsWith('/owner');
 
 const clearOwnerSession = () => {
   localStorage.removeItem('apz_owner_token');

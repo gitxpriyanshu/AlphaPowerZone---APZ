@@ -33,11 +33,15 @@ type Row = {
   wholesalePrice: string;
   stock: string;
   sku: string;
+  /** YYYY-MM-DD or '' */
+  expiry: string;
+  batch: string;
+  expiryHidden?: boolean;
 };
 
 const emptyRow = (): Row => ({
   key: Math.random().toString(36).slice(2),
-  size: '', color: '', flavor: '', weight: '', mrp: '', price: '', wholesalePrice: '', stock: '0', sku: '',
+  size: '', color: '', flavor: '', weight: '', mrp: '', price: '', wholesalePrice: '', stock: '0', sku: '', expiry: '', batch: '',
 });
 
 /** Label details required on packaged goods (Legal Metrology) and food/supplements (FSSAI). */
@@ -73,7 +77,8 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
 
   useEffect(() => {
     if (!open) return;
-    const variants = (product?.variants || []).filter((v) => v.isActive !== false);
+    // Hidden-for-expiry variants stay in the form (leaving them out would retire them on save).
+    const variants = (product?.variants || []).filter((v) => v.isActive !== false || v.expiryHidden);
     setName(product?.name || '');
     setDescription(product?.description || '');
     setCategoryId(product?.categoryId || product?.category?.id || '');
@@ -103,6 +108,9 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
             wholesalePrice: String(v.wholesalePrice ?? 0),
             stock: String(v.stock),
             sku: v.sku || '',
+            expiry: v.expiryDate ? v.expiryDate.slice(0, 10) : '',
+            batch: v.batchNo || '',
+            expiryHidden: !!v.expiryHidden,
           }))
         : [emptyRow()]
     );
@@ -199,6 +207,8 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
       wholesalePrice: r.wholesalePrice || 0,
       stock: r.stock || 0,
       sku: r.sku.trim() || null,
+      expiryDate: r.expiry || null,
+      batchNo: r.batch.trim() || null,
     }));
     if (options.length && rows.some((r) => options.some((f) => !r[f].trim()))) {
       return toast.error(`Every variant needs a ${options.map((f) => OPTION_LABELS[f].toLowerCase()).join(' and ')}`);
@@ -235,6 +245,7 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
   };
 
   const totalStock = rows.reduce((n, r) => n + (parseInt(r.stock) || 0), 0);
+  const showExpiry = isSupplement || rows.some((r) => r.expiry || r.batch);
 
   return (
     <AnimatePresence>
@@ -396,7 +407,7 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
                 )}
 
                 <div className="overflow-x-auto -mx-5 sm:mx-0 px-5 sm:px-0">
-                  <table className="w-full min-w-[720px] text-left">
+                  <table className={`w-full ${showExpiry ? 'min-w-[980px]' : 'min-w-[720px]'} text-left`}>
                     <thead>
                       <tr className={`${label} border-b border-brand-border`}>
                         {options.map((f) => <th key={f} className="py-2 pr-2">{OPTION_LABELS[f]}</th>)}
@@ -405,6 +416,8 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
                         <th className="py-2 pr-2 text-brand-error">Buying ₹</th>
                         <th className="py-2 pr-2">Stock</th>
                         <th className="py-2 pr-2">SKU</th>
+                        {showExpiry && <th className="py-2 pr-2">Best before</th>}
+                        {showExpiry && <th className="py-2 pr-2">Batch</th>}
                         <th className="py-2" />
                       </tr>
                     </thead>
@@ -427,6 +440,13 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
                             <td className="py-2 pr-2"><input type="number" min={0} step="0.01" className={input} value={r.wholesalePrice} onChange={(e) => setRow(r.key, { wholesalePrice: e.target.value })} /></td>
                             <td className="py-2 pr-2"><input type="number" min={0} step={1} className={input} value={r.stock} onChange={(e) => setRow(r.key, { stock: e.target.value })} /></td>
                             <td className="py-2 pr-2"><input className={input} value={r.sku} onChange={(e) => setRow(r.key, { sku: e.target.value })} /></td>
+                            {showExpiry && (
+                              <td className="py-2 pr-2">
+                                <input type="date" className={input} value={r.expiry} onChange={(e) => setRow(r.key, { expiry: e.target.value })} aria-label="Best before date" />
+                                {r.expiryHidden && <span className="text-[9px] font-black text-brand-error">Hidden: too close to expiry</span>}
+                              </td>
+                            )}
+                            {showExpiry && <td className="py-2 pr-2"><input className={input} maxLength={40} value={r.batch} onChange={(e) => setRow(r.key, { batch: e.target.value })} aria-label="Batch number" /></td>}
                             <td className="py-2">
                               <button type="button" disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} aria-label="Remove variant" className="p-2 text-brand-text-muted hover:text-brand-error disabled:opacity-30"><FiTrash2 /></button>
                             </td>
@@ -440,6 +460,9 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
                   <button type="button" onClick={() => setRows((rs) => [...rs, emptyRow()])} className="text-[10px] font-black uppercase text-brand-accent flex items-center gap-1"><FiPlus /> Add variant</button>
                 )}
                 <p className="text-[10px] text-brand-text-muted">Buying price is only visible to you; it is used for profit reports. Variants that were already ordered are hidden instead of deleted.</p>
+                {showExpiry && (
+                  <p className="text-[10px] text-brand-text-muted">Best before: the date printed on the pack you are selling now. Stock close to expiry is hidden from the shop automatically; enter the new batch's date when you restock to show it again.</p>
+                )}
               </section>
 
               {/* Label details */}

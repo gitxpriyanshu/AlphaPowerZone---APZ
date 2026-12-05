@@ -29,11 +29,6 @@ const NotFound = lazy(() => import('@pages/NotFound'));
 const Unsubscribe = lazy(() => import('@pages/Unsubscribe'));
 
 // Admin Pages (Lazy)
-const AdminLayout = lazy(() => import('@components/layout/AdminLayout'));
-const AdminDashboard = lazy(() => import('@pages/admin/Dashboard'));
-const AdminProducts = lazy(() => import('@pages/admin/Products'));
-const AdminOrders = lazy(() => import('@pages/admin/Orders'));
-const AdminAnalytics = lazy(() => import('@pages/admin/Analytics'));
 const OwnerLogin = lazy(() => import('@pages/OwnerLogin'));
 const OwnerDashboard = lazy(() => import('@pages/OwnerDashboard'));
 
@@ -168,12 +163,8 @@ const App: React.FC = () => {
                       <Route path="/owner/login" element={<OwnerLogin />} />
                       <Route path="/owner/dashboard" element={<OwnerRoute><OwnerDashboard /></OwnerRoute>} />
                       
-                      <Route path="/admin" element={<OwnerRoute><AdminLayout /></OwnerRoute>}>
-                        <Route index element={<AdminDashboard />} />
-                        <Route path="products" element={<AdminProducts />} />
-                        <Route path="orders" element={<AdminOrders />} />
-                        <Route path="analytics" element={<AdminAnalytics />} />
-                      </Route>
+                      {/* The old /admin screens were replaced by the owner dashboard */}
+                      <Route path="/admin/*" element={<Navigate to="/owner/dashboard" replace />} />
 
                       {/* Company & policy pages (required for Razorpay live mode and e-commerce rules) */}
                       <Route path="/about" element={<LegalPage />} />
