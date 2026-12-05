@@ -88,7 +88,8 @@ export const computeTax = (order: InvoiceOrder) => {
 
   const lines: TaxLine[] = order.items.map((item) => {
     const rate = item.gstRate ?? item.product.gstRate ?? null;
-    const amount = round2(item.price * item.qty);
+    // Taxable value is on the price actually charged, i.e. after the coupon discount on this line.
+    const amount = round2(item.price * item.qty - (item.discount || 0));
     return {
       description: [item.product.name, item.variantLabel, item.sku ? `SKU ${item.sku}` : null].filter(Boolean).join(' · '),
       hsn: item.hsnCode || item.product.hsnCode || '',
@@ -155,7 +156,9 @@ export const loadInvoiceOrder = (orderId: string) =>
 
 /** Orders that have been confirmed get an invoice; pending online payments and cancelled-before-payment don't. */
 export const isInvoiceable = (order: { paymentMethod: string; paymentStatus: string; status: string }) =>
-  order.paymentStatus === 'PAID' || (order.paymentMethod === 'COD' && order.status !== 'PENDING');
+  // Exchange replacements are free re-shipments of an already-invoiced sale: no new invoice.
+  order.paymentMethod !== 'EXCHANGE' &&
+  (order.paymentStatus === 'PAID' || (order.paymentMethod === 'COD' && order.status !== 'PENDING'));
 
 /** Build the invoice PDF for an order (assigning its number first if needed). */
 export const renderInvoicePdf = async (orderId: string): Promise<{ buffer: Buffer; invoiceNumber: string }> => {
@@ -272,6 +275,7 @@ export const renderInvoicePdf = async (orderId: string): Promise<{ buffer: Buffe
   const notes = [
     'Prices are inclusive of GST.',
     missingRates ? 'GST rate not set for some items; tax shown as nil for them.' : null,
+    order.discount > 0 ? `Coupon ${order.couponCode || ''} discount of Rs. ${money(order.discount)} is included in the item amounts.` : null,
     'Goods once delivered are subject to the store return policy.',
     'This is a computer-generated document and does not need a signature.',
   ].filter(Boolean) as string[];

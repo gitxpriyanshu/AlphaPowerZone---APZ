@@ -25,5 +25,6 @@ router.get(
 
 // Owner routes
 router.patch('/:id/status', verifyOwnerJWT, orderController.updateOrderStatus);
+router.post('/:id/refund', verifyOwnerJWT, orderController.refundOrder);
 
 export default router;

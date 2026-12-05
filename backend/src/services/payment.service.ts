@@ -7,6 +7,7 @@ import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { syncProductSummary, variantLabelOf } from './variant.service.js';
 import { assignInvoiceNumber } from './invoice.service.js';
+import { evaluateCoupon, allocateDiscount } from './coupon.service.js';
 import { notifyOrder } from './notification.service.js';
 
 /** Shipping rules (TODO: make these editable from the owner dashboard). */
@@ -32,7 +33,13 @@ export const checkoutSchema = z.object({
       .max(50, 'Too many items in cart'),
     /** Customer ticked "send me order updates on WhatsApp". */
     notifyWhatsapp: z.boolean().optional(),
+    couponCode: z.string().trim().max(40).optional().nullable(),
   }),
+});
+
+/** Request body for /payments/quote: the cart and an optional coupon, no address needed. */
+export const quoteSchema = z.object({
+  body: checkoutSchema.shape.body.pick({ cartItems: true, couponCode: true }),
 });
 
 type CartInput = z.infer<typeof checkoutSchema>['body']['cartItems'];
@@ -55,18 +62,16 @@ export type PricedItem = {
   qty: number;
   price: number;
   wholesalePrice: number;
+  /** Coupon discount on this line (rupees, whole line) */
+  discount: number;
 };
 
 /**
  * Resolve each cart line to a variant, merge duplicates, check stock and compute totals.
  * Prices always come from the database, never from the client.
  */
-export const priceCart = async (userId: string, addressId: string, cartItems: CartInput) => {
-  const address = await prisma.address.findUnique({ where: { id: addressId } });
-  if (!address || address.userId !== userId) {
-    throw new ApiError(404, 'Address not found');
-  }
-
+/** Resolve and price the cart lines (no address or coupon). */
+export const priceItems = async (cartItems: CartInput) => {
   const products = await prisma.product.findMany({
     where: { id: { in: [...new Set(cartItems.map((i) => i.productId))] }, isActive: true },
     include: { variants: { where: { isActive: true }, orderBy: { position: 'asc' } } },
@@ -113,14 +118,41 @@ export const priceCart = async (userId: string, addressId: string, cartItems: Ca
       qty,
       price: variant.price,
       wholesalePrice: variant.wholesalePrice,
+      discount: 0,
     });
   }
 
-  subtotal = Math.round(subtotal * 100) / 100;
-  const shipping = subtotal > FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
-  const total = Math.round((subtotal + shipping) * 100) / 100;
+  return { items, subtotal: Math.round(subtotal * 100) / 100, weightGrams };
+};
 
-  return { items, subtotal, shipping, total, notes: undefined as string | undefined, pincode: address.pincode, weightGrams };
+/**
+ * Price a cart for checkout: lines, coupon discount (split across lines for the GST invoice),
+ * shipping (free above the threshold, measured after the discount) and total.
+ */
+export const priceWithCoupon = async (userId: string, cartItems: CartInput, couponCode?: string | null) => {
+  const priced = await priceItems(cartItems);
+  let discount = 0;
+  let coupon: { id: string; code: string; description: string | null } | null = null;
+  let items = priced.items;
+  if (couponCode && couponCode.trim()) {
+    const res = await evaluateCoupon(couponCode, userId, priced.subtotal);
+    discount = res.discount;
+    coupon = { id: res.coupon.id, code: res.coupon.code, description: res.coupon.description };
+    items = allocateDiscount(priced.items, discount);
+  }
+  const afterDiscount = Math.round((priced.subtotal - discount) * 100) / 100;
+  const shipping = afterDiscount > FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
+  const total = Math.round((afterDiscount + shipping) * 100) / 100;
+  return { items, subtotal: priced.subtotal, discount, shipping, total, coupon, weightGrams: priced.weightGrams };
+};
+
+export const priceCart = async (userId: string, addressId: string, cartItems: CartInput, couponCode?: string | null) => {
+  const address = await prisma.address.findUnique({ where: { id: addressId } });
+  if (!address || address.userId !== userId) {
+    throw new ApiError(404, 'Address not found');
+  }
+  const priced = await priceWithCoupon(userId, cartItems, couponCode);
+  return { ...priced, notes: undefined as string | undefined, pincode: address.pincode };
 };
 
 type StockLine = { productId: string; variantId: string | null; qty: number };

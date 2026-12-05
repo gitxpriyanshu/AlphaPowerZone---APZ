@@ -62,6 +62,7 @@ ${o.items
     (i) => `<tr style="border-bottom:1px solid #eee"><td>${esc(i.product.name)}${i.variantLabel ? `<br><span style="color:#777;font-size:12px">${esc(i.variantLabel)}</span>` : ''}</td><td align="right" style="white-space:nowrap">${i.qty} × ${rs(i.price)}</td></tr>`
   )
   .join('')}
+${o.discount > 0 ? `<tr><td>Coupon${o.couponCode ? ` (${esc(o.couponCode)})` : ''}</td><td align="right">-${rs(o.discount)}</td></tr>` : ''}
 <tr><td>Shipping</td><td align="right">${o.shipping ? rs(o.shipping) : 'Free'}</td></tr>
 <tr><td><b>Total</b></td><td align="right"><b>${rs(o.total)}</b></td></tr></table>`;
 
@@ -205,3 +206,67 @@ export const notifyOrder = (orderId: string, event: OrderEvent) => {
 /** Map an order status change to the customer email it should trigger, if any. */
 export const eventForStatus = (status: string): OrderEvent | null =>
   status === 'SHIPPED' ? 'ORDER_SHIPPED' : status === 'DELIVERED' ? 'ORDER_DELIVERED' : status === 'CANCELLED' ? 'ORDER_CANCELLED' : null;
+
+/* ------------------------------ returns ------------------------------ */
+
+export type ReturnEvent =
+  | 'RETURN_REQUESTED'
+  | 'RETURN_APPROVED'
+  | 'RETURN_REJECTED'
+  | 'RETURN_PICKUP'
+  | 'RETURN_RECEIVED'
+  | 'RETURN_EXCHANGED'
+  | 'RETURN_REFUNDED';
+
+const returnEmail = (r: any, event: ReturnEvent): { subject: string; title: string; body: string } => {
+  const kind = r.type === 'EXCHANGE' ? 'exchange' : 'return';
+  const ord = `#${String(r.orderId).slice(-8).toUpperCase()}`;
+  const items = `<ul>${r.items.map((i: any) => `<li>${esc(i.orderItem.product.name)}${i.orderItem.variantLabel ? ` (${esc(i.orderItem.variantLabel)})` : ''} × ${i.qty}</li>`).join('')}</ul>`;
+  switch (event) {
+    case 'RETURN_REQUESTED':
+      return { subject: `We received your ${kind} request for order ${ord}`, title: `${kind === 'exchange' ? 'Exchange' : 'Return'} request received`, body: `<p>We'll review it within 1–2 business days.</p>${items}` };
+    case 'RETURN_APPROVED':
+      return { subject: `Your ${kind} for order ${ord} is approved`, title: `${kind === 'exchange' ? 'Exchange' : 'Return'} approved`, body: `<p>We'll arrange a pickup from your address. Please keep the items packed with tags and the original box.</p>${items}${r.ownerNote ? `<p>${esc(r.ownerNote)}</p>` : ''}` };
+    case 'RETURN_REJECTED':
+      return { subject: `About your ${kind} request for order ${ord}`, title: `We couldn't accept this ${kind}`, body: `<p>${esc(r.ownerNote || '')}</p><p>Reply to this email if you have questions.</p>` };
+    case 'RETURN_PICKUP':
+      return { subject: `Pickup booked for your ${kind} (order ${ord})`, title: 'Pickup booked', body: `<p>${esc(r.courierName || 'Our courier')} will collect the parcel${r.awbCode ? ` (AWB ${esc(r.awbCode)})` : ''}. Keep it packed and ready.</p>` };
+    case 'RETURN_RECEIVED':
+      return { subject: `We received your returned items (order ${ord})`, title: 'Return received', body: `<p>Your refund will be processed shortly.</p>` };
+    case 'RETURN_EXCHANGED':
+      return { subject: `Your replacement for order ${ord} is on its way soon`, title: 'Replacement created', body: `<p>We received your items and created a replacement order. You'll get a shipping update soon.</p>` };
+    case 'RETURN_REFUNDED': {
+      const amt = r.refundAmount ? rs(r.refundAmount) : 'Your refund';
+      const how = r.order.paymentMethod === 'COD' ? `to your UPI ID ${esc(r.refundUpi || '')}` : 'to your original payment method (5–7 business days)';
+      return { subject: `Refund for order ${ord}`, title: 'Refund sent', body: `<p>${amt} has been refunded ${how}.</p>` };
+    }
+  }
+};
+
+/** Email the customer about a return/exchange step (fire-and-forget, logged, once per step). */
+export const notifyReturn = (returnId: string, event: ReturnEvent) => {
+  setImmediate(async () => {
+    try {
+      const r = await prisma.returnRequest.findUnique({
+        where: { id: returnId },
+        include: {
+          order: { select: { paymentMethod: true, user: { select: { email: true } } } },
+          items: { include: { orderItem: { select: { variantLabel: true, product: { select: { name: true } } } } } },
+        },
+      });
+      if (!r) return;
+      const template = `${event}:${returnId}`;
+      if (await alreadySent(r.orderId, template)) return;
+      const { subject, title, body } = returnEmail(r, event);
+      const to = r.order.user.email;
+      try {
+        const status = await send(to, subject, layout(title, body));
+        await log({ orderId: r.orderId, template, recipient: to, status });
+      } catch (e: any) {
+        await log({ orderId: r.orderId, template, recipient: to, status: 'FAILED', error: String(e?.message || e).slice(0, 500) });
+      }
+    } catch (e) {
+      console.error('[notify] return email failed', e);
+    }
+  });
+};

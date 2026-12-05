@@ -147,7 +147,7 @@ export const shipOrder = async (orderId: string, opts: ShipOptions = {}) => {
       sku: (i.sku || `${i.productId}${i.variantId ? '-' + i.variantId.slice(-6) : ''}`).slice(0, 50),
       units: i.qty,
       selling_price: i.price,
-      discount: 0,
+      discount: Math.round((i.discount || 0) * 100) / 100,
       tax: i.gstRate ?? 0,
       hsn: i.hsnCode ? Number(i.hsnCode) : undefined,
     }));
@@ -169,7 +169,8 @@ export const shipOrder = async (orderId: string, opts: ShipOptions = {}) => {
       order_items: items,
       payment_method: order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID' ? 'COD' : 'Prepaid',
       shipping_charges: order.shipping,
-      sub_total: order.subtotal,
+      total_discount: order.discount,
+      sub_total: Math.round((order.subtotal - order.discount) * 100) / 100,
       length: pkg.length,
       breadth: pkg.breadth,
       height: pkg.height,
@@ -315,4 +316,81 @@ export const refreshTracking = async (orderId: string) => {
   if (t?.track_url) await prisma.order.update({ where: { id: orderId }, data: { trackingUrl: t.track_url } });
   if (current) await applyTracking(orderId, current, scans);
   return prisma.order.findUnique({ where: { id: orderId }, include: { shipmentEvents: { orderBy: { eventAt: 'desc' } } } });
+};
+
+/* ------------------------------ return pickup ------------------------------ */
+
+type ReturnForPickup = {
+  id: string;
+  createdAt: Date;
+  order: { address: { name: string; line1: string; line2: string | null; city: string; state: string; pincode: string; phone: string }; user: { email: string } };
+  items: { qty: number; orderItem: { sku: string | null; productId: string; variantLabel: string | null; price: number; hsnCode: string | null; product: { name: string } } }[];
+};
+
+/**
+ * Book a reverse pickup from the customer's address back to our warehouse:
+ * Shiprocket "create return order" -> assign AWB with is_return = 1.
+ */
+export const bookReturnPickup = async (r: ReturnForPickup) => {
+  const back = {
+    name: env.RETURN_NAME || env.SELLER_LEGAL_NAME || 'AlphaPowerZone',
+    address: env.RETURN_ADDRESS || env.SELLER_ADDRESS,
+    city: env.RETURN_CITY,
+    state: env.RETURN_STATE || env.SELLER_STATE,
+    pincode: env.RETURN_PINCODE || env.SHIPROCKET_PICKUP_PINCODE,
+    phone: env.RETURN_PHONE || env.SELLER_SUPPORT_PHONE,
+  };
+  if (!back.address || !back.city || !back.state || !back.pincode || !back.phone) {
+    throw new ApiError(503, 'Set the warehouse return address (RETURN_ADDRESS, RETURN_CITY, RETURN_STATE, RETURN_PINCODE, RETURN_PHONE) to book pickups');
+  }
+  const a = r.order.address;
+  const { first, last } = splitName(a.name);
+  const [length, breadth, height] = env.DEFAULT_PACKAGE_CM.split('x').map(Number);
+  const units = r.items.reduce((n, i) => n + i.qty, 0);
+  const subTotal = r.items.reduce((n, i) => n + i.orderItem.price * i.qty, 0);
+
+  const created = await call('post', '/orders/create/return', {
+    order_id: `R-${r.id}`.slice(0, 50),
+    order_date: ymdIST(r.createdAt).slice(0, 10),
+    pickup_customer_name: first,
+    pickup_last_name: last,
+    pickup_address: a.line1,
+    pickup_address_2: a.line2 || '',
+    pickup_city: a.city,
+    pickup_state: a.state,
+    pickup_country: 'India',
+    pickup_pincode: a.pincode,
+    pickup_email: r.order.user.email,
+    pickup_phone: a.phone,
+    shipping_customer_name: back.name,
+    shipping_address: back.address,
+    shipping_city: back.city,
+    shipping_state: back.state,
+    shipping_country: 'India',
+    shipping_pincode: back.pincode,
+    shipping_phone: back.phone,
+    order_items: r.items.map((i) => ({
+      name: [i.orderItem.product.name, i.orderItem.variantLabel].filter(Boolean).join(' - ').slice(0, 200),
+      sku: (i.orderItem.sku || i.orderItem.productId).slice(0, 50),
+      units: i.qty,
+      selling_price: i.orderItem.price,
+      hsn: i.orderItem.hsnCode || undefined,
+    })),
+    payment_method: 'PREPAID',
+    sub_total: subTotal,
+    length,
+    breadth,
+    height,
+    weight: Math.max(0.1, (units * env.DEFAULT_ITEM_WEIGHT_GRAMS) / 1000),
+  });
+  if (!created?.shipment_id) throw new ApiError(502, `Shiprocket did not create the return: ${JSON.stringify(created).slice(0, 200)}`);
+
+  const awb = await call('post', '/courier/assign/awb', { shipment_id: created.shipment_id, is_return: 1 });
+  const d = awb?.response?.data;
+  return {
+    srOrderId: String(created.order_id),
+    srShipmentId: String(created.shipment_id),
+    awbCode: d?.awb_code ? String(d.awb_code) : null,
+    courierName: d?.courier_name || null,
+  };
 };

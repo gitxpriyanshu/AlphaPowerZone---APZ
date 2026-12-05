@@ -8,6 +8,7 @@ import { env } from '../config/env.js';
 import {
   paymentService,
   priceCart,
+  priceWithCoupon,
   decrementStock,
   finalizePaidOrder,
   safeEqual,
@@ -46,7 +47,7 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
   const { cartItems, addressId } = req.body;
   const userId = req.user!.id!;
 
-  const { items, subtotal, shipping, total, notes, pincode, weightGrams } = await priceCart(userId, addressId, cartItems);
+  const { items, subtotal, discount, coupon, shipping, total, notes, pincode, weightGrams } = await priceCart(userId, addressId, cartItems, req.body.couponCode);
   await assertDeliverable(pincode, false, weightGrams, total);
 
   const order = await prisma.order.create({
@@ -54,6 +55,8 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
       userId,
       addressId,
       subtotal,
+      discount,
+      couponCode: coupon?.code ?? null,
       shipping,
       total,
       notes,
@@ -62,6 +65,7 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
       notifyWhatsapp: req.body.notifyWhatsapp === true,
       status: 'PENDING',
       items: { create: items },
+      ...(coupon ? { couponRedemption: { create: { couponId: coupon.id, userId, discount } } } : {}),
     },
   });
 
@@ -135,7 +139,7 @@ export const createCODOrder = asyncHandler(async (req: Request, res: Response) =
   const { cartItems, addressId } = req.body;
   const userId = req.user!.id!;
 
-  const { items, subtotal, shipping, total, notes, pincode, weightGrams } = await priceCart(userId, addressId, cartItems);
+  const { items, subtotal, discount, coupon, shipping, total, notes, pincode, weightGrams } = await priceCart(userId, addressId, cartItems, req.body.couponCode);
   await assertDeliverable(pincode, true, weightGrams, total);
 
   const order = await prisma.$transaction(async (tx) => {
@@ -149,6 +153,8 @@ export const createCODOrder = asyncHandler(async (req: Request, res: Response) =
         userId,
         addressId,
         subtotal,
+        discount,
+        couponCode: coupon?.code ?? null,
         shipping,
         total,
         notes,
@@ -157,6 +163,7 @@ export const createCODOrder = asyncHandler(async (req: Request, res: Response) =
         notifyWhatsapp: req.body.notifyWhatsapp === true,
         status: 'CONFIRMED',
         items: { create: items },
+        ...(coupon ? { couponRedemption: { create: { couponId: coupon.id, userId, discount } } } : {}),
       },
     });
 
@@ -251,3 +258,20 @@ export const webhook = async (req: Request, res: Response) => {
     return res.status(500).json({ status: 'error' });
   }
 };
+
+/**
+ * POST /payments/quote — price the cart (and check a coupon) before placing the order.
+ * A bad coupon doesn't fail the quote: it comes back as couponError with the undiscounted prices.
+ */
+export const quote = asyncHandler(async (req: Request, res: Response) => {
+  const { cartItems, couponCode } = req.body;
+  const userId = req.user!.id!;
+  try {
+    const q = await priceWithCoupon(userId, cartItems, couponCode);
+    return res.json(new ApiResponse(200, { subtotal: q.subtotal, discount: q.discount, shipping: q.shipping, total: q.total, coupon: q.coupon && { code: q.coupon.code, description: q.coupon.description } }, 'Priced'));
+  } catch (e) {
+    if (!couponCode || !(e instanceof ApiError) || e.statusCode !== 400) throw e;
+    const q = await priceWithCoupon(userId, cartItems, null);
+    return res.json(new ApiResponse(200, { subtotal: q.subtotal, discount: 0, shipping: q.shipping, total: q.total, coupon: null, couponError: e.message }, 'Priced'));
+  }
+});

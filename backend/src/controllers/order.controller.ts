@@ -7,6 +7,7 @@ import { OrderStatus } from '@prisma/client';
 import prisma from '../config/database.js';
 import { renderInvoicePdf } from '../services/invoice.service.js';
 import { codStatus, codRespond } from '../services/cod.service.js';
+import { createRefund, settleOrderAfterRefund, refundedSoFar } from '../services/refund.service.js';
 
 export const getMyOrders = asyncHandler(async (req: Request, res: Response) => {
   const result = await orderService.getUserOrders(req.user!.id!);
@@ -64,4 +65,20 @@ export const respondCodConfirmation = asyncHandler(async (req: Request, res: Res
   if (action !== 'confirm' && action !== 'cancel') throw new ApiError(400, 'Choose confirm or cancel');
   const result = await codRespond(req.params.id as string, String(req.body?.token || ''), action);
   return res.status(200).json(new ApiResponse(200, result, action === 'confirm' ? 'Order confirmed. Thank you!' : 'Order cancelled'));
+});
+
+/**
+ * POST /orders/:id/refund (owner) — refund a cancelled/returned prepaid order, fully or partly.
+ * Body: { method: 'RAZORPAY' | 'MANUAL', amount?, reference? } (amount defaults to whatever is left).
+ */
+export const refundOrder = asyncHandler(async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  const order = await prisma.order.findUnique({ where: { id } });
+  if (!order) throw new ApiError(404, 'Order not found');
+  const method = req.body?.method === 'MANUAL' ? 'MANUAL' : 'RAZORPAY';
+  const left = Math.round((order.total - (await refundedSoFar(id))) * 100) / 100;
+  const amount = req.body?.amount ? Number(req.body.amount) : left;
+  const refund = await createRefund({ orderId: id, amount, method, reference: req.body?.reference, note: 'Order refund' });
+  await settleOrderAfterRefund(id);
+  return res.status(200).json(new ApiResponse(200, refund, 'Refund recorded'));
 });
