@@ -3,6 +3,7 @@ import prisma from '../config/database.js';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { restoreStock, decrementStock } from './payment.service.js';
+import { creditReturnedPoints } from './rewards.service.js';
 import { createRefund, settleOrderAfterRefund } from './refund.service.js';
 import { bookReturnPickup } from './shiprocket.service.js';
 import { notifyReturn } from './notification.service.js';
@@ -311,6 +312,8 @@ export const refundReturn = async (id: string, input: { method: 'RAZORPAY' | 'MA
   await createRefund({ orderId: r.orderId, amount, method: input.method, reference: input.reference, returnRequestId: id, note: `Return ${id}` });
   await prisma.returnRequest.update({ where: { id }, data: { status: 'REFUNDED', refundAmount: amount } });
   await settleOrderAfterRefund(r.orderId);
+  // Points spent on the returned lines come back as points (the money refund leaves them out).
+  await creditReturnedPoints(id);
   notifyReturn(id, 'RETURN_REFUNDED');
   return loadForOwner(id);
 };

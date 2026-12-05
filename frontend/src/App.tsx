@@ -41,6 +41,7 @@ import { useOwnerStore } from '@store/ownerStore';
 import { AuthProvider } from './context/AuthContext';
 import { DataProvider } from './context/DataContext';
 import { CartSync } from '@hooks/useCartSync';
+import { ReferralCapture } from '@hooks/useRewards';
 import { reportError } from './utils/monitoring';
 
 const queryClient = new QueryClient({
@@ -132,6 +133,7 @@ const App: React.FC = () => {
               <Router>
                 <ToastProvider>
                   <CartSync />
+                  <ReferralCapture />
                   <Suspense fallback={
                   <div className="h-screen w-full flex items-center justify-center bg-brand-background">
                     <Spinner size="lg" />

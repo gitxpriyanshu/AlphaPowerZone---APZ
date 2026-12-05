@@ -5,6 +5,8 @@ import Input from '@components/ui/Input';
 import Button from '@components/ui/Button';
 import { useAuth } from '@hooks/useAuth';
 import toast from 'react-hot-toast';
+import { Gift } from 'lucide-react';
+import { useRewardsConfig, storedReferral } from '@hooks/useRewards';
 
 const Register: React.FC = () => {
   const [formData, setFormData] = useState({
@@ -14,6 +16,8 @@ const Register: React.FC = () => {
     confirmPassword: '',
   });
   const { register, isLoading } = useAuth();
+  const { data: rewardsCfg } = useRewardsConfig();
+  const invited = !!storedReferral() && !!rewardsCfg?.enabled && rewardsCfg.friendPoints > 0;
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -46,6 +50,11 @@ const Register: React.FC = () => {
             Join the <span className="text-brand-accent">Squad</span>
           </h1>
           <p className="text-brand-text-secondary mt-2">Start your elite fitness transformation today</p>
+          {invited && (
+            <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-brand-accent/10 text-brand-text-primary px-4 py-2 text-xs font-bold">
+              <Gift size={14} className="text-brand-accent" aria-hidden /> Your friend's invite: ₹{rewardsCfg!.friendPoints} in points when you join
+            </p>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">

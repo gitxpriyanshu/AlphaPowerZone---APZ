@@ -4,6 +4,7 @@ import CustomersPanel from '@components/admin/CustomersPanel';
 import QuestionsPanel from '@components/admin/QuestionsPanel';
 import SizeChartsPanel from '@components/admin/SizeChartsPanel';
 import CombosPanel from '@components/admin/CombosPanel';
+import RewardsPanel from '@components/admin/RewardsPanel';
 import { useQuery } from '@tanstack/react-query';
 import Pager from '@components/admin/Pager';
 import { useDebounce } from '@hooks/useDebounce';
@@ -303,7 +304,7 @@ const OwnerDashboard = () => {
     const ist = (d?: string | null) => (d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '');
     const rows: unknown[][] = [[
       'Order ID', 'Invoice', 'Date', 'Status', 'Payment', 'Payment status', 'Customer', 'Phone', 'Email',
-      'City', 'State', 'Pincode', 'Items', 'Units', 'Subtotal', 'Discount', 'Combo discount', 'Coupon', 'Shipping', 'Total', 'Courier', 'AWB', 'Delivered',
+      'City', 'State', 'Pincode', 'Items', 'Units', 'Subtotal', 'Discount', 'Combo discount', 'Points used', 'Coupon', 'Shipping', 'Total', 'Courier', 'AWB', 'Delivered',
     ]];
     for (const o of list) {
       const items = (o.items || []) as any[];
@@ -313,7 +314,7 @@ const OwnerDashboard = () => {
         o.address?.city || '', o.address?.state || '', o.address?.pincode || '',
         items.map((i) => `${i.product?.name || 'Item'}${i.variantLabel ? ` (${i.variantLabel})` : ''} x${i.qty}`).join('; '),
         items.reduce((n, i) => n + (i.qty || 0), 0),
-        o.subtotal, o.discount || 0, o.comboDiscount || 0, o.couponCode || '', o.shipping || 0, o.total, o.courierName || '', o.awbCode || '', ist(o.deliveredAt),
+        o.subtotal, o.discount || 0, o.comboDiscount || 0, o.pointsUsed || 0, o.couponCode || '', o.shipping || 0, o.total, o.courierName || '', o.awbCode || '', ist(o.deliveredAt),
       ]);
     }
     saveFile(toCsv(rows), `apz-orders-${orderStatusFilter.toLowerCase()}-${istDate()}.csv`);
@@ -446,6 +447,7 @@ const OwnerDashboard = () => {
     { id: 'orders', label: 'Orders', icon: FiShoppingBag, perm: 'orders' },
     { id: 'returns', label: 'Returns', icon: FiRefreshCw, perm: 'returns' },
     { id: 'coupons', label: 'Coupons', icon: FiPercent, perm: 'coupons' },
+    { id: 'rewards', label: 'Rewards', icon: FiAward, perm: 'coupons' },
     { id: 'customers', label: 'Customers', icon: FiUsers, perm: 'customers' },
     { id: 'questions', label: 'Questions', icon: FiHelpCircle, perm: 'customers', alsoPerm: 'catalog', badge: questionCount || 0 },
     { id: 'gst', label: 'GST Report', icon: FiFileText, perm: 'reports' },
@@ -746,6 +748,7 @@ const OwnerDashboard = () => {
             {activeTab === 'questions' && (<motion.div key="questions" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><QuestionsPanel /></motion.div>)}
             {activeTab === 'sizecharts' && (<motion.div key="sizecharts" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><SizeChartsPanel /></motion.div>)}
             {activeTab === 'combos' && (<motion.div key="combos" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><CombosPanel /></motion.div>)}
+            {activeTab === 'rewards' && (<motion.div key="rewards" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><RewardsPanel /></motion.div>)}
             {activeTab === 'customers' && (<motion.div key="customers" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><CustomersPanel search={debouncedSearch} onOpen={setSelectedCustomer} /></motion.div>)}
             {activeTab === 'orders' && (
               <motion.div key="orders" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl">

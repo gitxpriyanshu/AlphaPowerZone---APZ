@@ -6,8 +6,9 @@ import { productJsonLd, productDescription } from '@utils/seo';
 import { imgUrl, imgSrcSet } from '@utils/image';
 import { 
   Star, Share2, Heart, ShoppingCart, ShieldCheck, 
-  Truck, RefreshCw, ChevronRight, Plus, Minus, Check 
+  Truck, RefreshCw, ChevronRight, Plus, Minus, Check, Gift 
 } from 'lucide-react';
+import { useRewardsConfig, pointsOn } from '@hooks/useRewards';
 import { useQuery } from '@tanstack/react-query';
 import axiosInstance from '@config/axiosInstance';
 import { cn } from '@utils/cn';
@@ -40,6 +41,7 @@ const ProductDetail: React.FC = () => {
   const [searchParams] = useSearchParams();
   const linkedVariantId = searchParams.get('variant');
   const [activeImage, setActiveImage] = useState(0);
+  const { data: rewardsCfg } = useRewardsConfig();
   const [quantity, setQuantity] = useState(1);
   const [selection, setSelection] = useState<Selection>({});
   const [activeTab, setActiveTab] = useState('description');
@@ -447,6 +449,16 @@ const ProductDetail: React.FC = () => {
               </p>
             ) : null;
           })()}
+
+          {/* Reward points this earns (when the store has points switched on) */}
+          {pointsOn(price * quantity, rewardsCfg) > 0 && (
+            <p className="flex items-start gap-2 text-sm text-brand-text-secondary">
+              <Gift className="text-brand-accent shrink-0 mt-0.5" size={16} aria-hidden />
+              <span>
+                Earn <b className="text-brand-text-primary">{pointsOn(price * quantity, rewardsCfg)} points</b> (₹{pointsOn(price * quantity, rewardsCfg)}) on this, to use on your next order.
+              </span>
+            </p>
+          )}
 
           {/* Highlights */}
           <div className="bg-brand-surface-alt p-6 rounded-brand-xl space-y-4">

@@ -41,6 +41,7 @@ import { notifyOrder } from '../services/notification.service.js';
 import { markCartRecovered } from '../services/cartReminder.service.js';
 import { markStockAlertsOrdered } from '../services/stockAlert.service.js';
 import { markReorderConverted } from '../services/reorder.service.js';
+import { holdPoints, pointsHoldExpired } from '../services/rewards.service.js';
 
 /**
  * POST /payments/create-order — online (Razorpay) checkout.
@@ -50,16 +51,19 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
   const { cartItems, addressId } = req.body;
   const userId = req.user!.id!;
 
-  const { items, subtotal, discount, comboDiscount, couponDiscount, coupon, shipping, total, notes, pincode, weightGrams } = await priceCart(userId, addressId, cartItems, req.body.couponCode);
+  const { items, subtotal, discount, comboDiscount, couponDiscount, pointsUsed, coupon, shipping, total, notes, pincode, weightGrams } = await priceCart(userId, addressId, cartItems, req.body.couponCode, req.body.usePoints === true);
   await assertDeliverable(pincode, false, weightGrams, total);
 
-  const order = await prisma.order.create({
+  const order = await prisma.$transaction(async (tx) => {
+    await holdPoints(tx, userId, pointsUsed);
+    return tx.order.create({
     data: {
       userId,
       addressId,
       subtotal,
       discount,
       comboDiscount,
+      pointsUsed,
       couponCode: coupon?.code ?? null,
       shipping,
       total,
@@ -71,6 +75,7 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
       items: { create: items },
       ...(coupon ? { couponRedemption: { create: { couponId: coupon.id, userId, discount: couponDiscount } } } : {}),
     },
+    });
   });
 
   const rzpOrder = await paymentService.createRazorpayOrder(total, `order_${order.id}`.slice(0, 40));
@@ -143,10 +148,11 @@ export const createCODOrder = asyncHandler(async (req: Request, res: Response) =
   const { cartItems, addressId } = req.body;
   const userId = req.user!.id!;
 
-  const { items, subtotal, discount, comboDiscount, couponDiscount, coupon, shipping, total, notes, pincode, weightGrams } = await priceCart(userId, addressId, cartItems, req.body.couponCode);
+  const { items, subtotal, discount, comboDiscount, couponDiscount, pointsUsed, coupon, shipping, total, notes, pincode, weightGrams } = await priceCart(userId, addressId, cartItems, req.body.couponCode, req.body.usePoints === true);
   await assertDeliverable(pincode, true, weightGrams, total);
 
   const order = await prisma.$transaction(async (tx) => {
+    await holdPoints(tx, userId, pointsUsed);
     const failed = await decrementStock(tx, items);
     if (failed.length) {
       throw new ApiError(409, 'Some items just went out of stock. Please review your cart.');
@@ -159,6 +165,7 @@ export const createCODOrder = asyncHandler(async (req: Request, res: Response) =
         subtotal,
         discount,
         comboDiscount,
+        pointsUsed,
         couponCode: coupon?.code ?? null,
         shipping,
         total,
@@ -203,6 +210,9 @@ export const payExistingOrder = asyncHandler(async (req: Request, res: Response)
   }
   if (['CANCELLED', 'REFUNDED', 'DELIVERED'].includes(order.status)) {
     throw new ApiError(400, `Order is ${order.status.toLowerCase()}`);
+  }
+  if (pointsHoldExpired(order)) {
+    throw new ApiError(400, 'This checkout has expired and your points were given back. Please place the order again from your cart.');
   }
 
   const razorpayOrder = await paymentService.createRazorpayOrder(order.total, `order_${order.id}`.slice(0, 40));
@@ -277,6 +287,9 @@ const quoteBody = (q: Awaited<ReturnType<typeof priceWithCoupon>>) => ({
   comboDiscount: q.comboDiscount,
   combos: q.combos,
   discount: q.couponDiscount,
+  pointsUsed: q.pointsUsed,
+  pointsBalance: q.pointsBalance,
+  pointsMax: q.pointsMax,
   shipping: q.shipping,
   total: q.total,
   coupon: q.coupon && { code: q.coupon.code, description: q.coupon.description },
@@ -284,12 +297,13 @@ const quoteBody = (q: Awaited<ReturnType<typeof priceWithCoupon>>) => ({
 
 export const quote = asyncHandler(async (req: Request, res: Response) => {
   const { cartItems, couponCode } = req.body;
+  const usePoints = req.body.usePoints === true;
   const userId = req.user!.id!;
   try {
-    return res.json(new ApiResponse(200, quoteBody(await priceWithCoupon(userId, cartItems, couponCode)), 'Priced'));
+    return res.json(new ApiResponse(200, quoteBody(await priceWithCoupon(userId, cartItems, couponCode, usePoints)), 'Priced'));
   } catch (e) {
     if (!couponCode || !(e instanceof ApiError) || e.statusCode !== 400) throw e;
-    const q = await priceWithCoupon(userId, cartItems, null);
+    const q = await priceWithCoupon(userId, cartItems, null, usePoints);
     return res.json(new ApiResponse(200, { ...quoteBody(q), coupon: null, couponError: e.message }, 'Priced'));
   }
 });
