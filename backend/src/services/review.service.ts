@@ -22,65 +22,96 @@ export const reviewService = {
   },
 
   /**
-   * Get reviews for a product
+   * One page of a product's reviews, plus how many of each star rating (for the rating bars).
    */
-  getProductReviews: async (productId: string, page = 1, limit = 10) => {
-    const skip = (page - 1) * limit;
+  getProductReviews: async (productId: string, page = 1, limit = 10, sort = 'recent') => {
+    const take = Math.min(50, Math.max(1, limit || 10));
+    const pageNum = Math.max(1, page || 1);
+    const orderBy =
+      sort === 'highest' ? [{ rating: 'desc' as const }, { createdAt: 'desc' as const }]
+      : sort === 'lowest' ? [{ rating: 'asc' as const }, { createdAt: 'desc' as const }]
+      : [{ createdAt: 'desc' as const }];
 
-    const [reviews, total] = await Promise.all([
+    const [reviews, total, counts] = await Promise.all([
       prisma.review.findMany({
         where: { productId },
-        include: {
-          user: {
-            select: { name: true, avatar: true },
-          },
+        select: {
+          id: true, rating: true, title: true, body: true, images: true, isVerified: true, createdAt: true,
+          user: { select: { name: true, avatar: true } },
         },
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit,
+        orderBy,
+        skip: (pageNum - 1) * take,
+        take,
       }),
       prisma.review.count({ where: { productId } }),
+      prisma.review.groupBy({ by: ['rating'], where: { productId }, _count: { rating: true } }),
     ]);
 
-    return { reviews, total, page, totalPages: Math.ceil(total / limit) };
+    const breakdown: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    for (const c of counts) breakdown[c.rating] = c._count.rating;
+
+    return {
+      // Only the first name is shown publicly.
+      reviews: reviews.map(({ user, ...r }) => ({ ...r, user: { name: (user?.name || 'Customer').split(' ')[0], avatar: user?.avatar ?? null } })),
+      total,
+      page: pageNum,
+      totalPages: Math.ceil(total / take),
+      breakdown,
+    };
   },
 
   /**
-   * Create review
+   * Recent good reviews with some text, for the home page ("what customers say").
+   * Only verified buyers, only active products, first name only.
    */
-  createReview: async (userId: string, productId: string, data: any) => {
-    // Check if user purchased the product
-    const order = await prisma.order.findFirst({
-      where: {
-        userId,
-        status: 'DELIVERED',
-        items: {
-          some: { productId },
-        },
+  getFeaturedReviews: async (limit = 6) => {
+    const rows = await prisma.review.findMany({
+      where: { rating: { gte: 4 }, isVerified: true, body: { not: null }, product: { isActive: true } },
+      select: {
+        id: true, rating: true, title: true, body: true, createdAt: true,
+        user: { select: { name: true } },
+        product: { select: { name: true, slug: true } },
       },
+      orderBy: [{ rating: 'desc' }, { createdAt: 'desc' }],
+      take: Math.min(12, Math.max(1, limit)),
     });
+    return rows.map(({ user, ...r }) => ({ ...r, user: { name: (user?.name || 'Customer').split(' ')[0] } }));
+  },
 
+  /** Can this customer review the product (bought and received it), and their review if any. */
+  getMyReview: async (userId: string, productId: string) => {
+    const [review, delivered] = await Promise.all([
+      prisma.review.findUnique({ where: { userId_productId: { userId, productId } } }),
+      prisma.order.findFirst({ where: { userId, status: 'DELIVERED', items: { some: { productId } } }, select: { id: true } }),
+    ]);
+    return { canReview: !!delivered && !review, review };
+  },
+
+  /**
+   * Create review (only for a product the customer bought and received, so every review is verified).
+   */
+  createReview: async (userId: string, productId: string, data: { rating: number; title?: string; body?: string; images?: string[] }) => {
+    const order = await prisma.order.findFirst({
+      where: { userId, status: 'DELIVERED', items: { some: { productId } } },
+      select: { id: true },
+    });
     if (!order) {
       throw new ApiError(403, 'You can only review products you have purchased and received');
     }
 
-    const existing = await prisma.review.findUnique({
-      where: { userId_productId: { userId, productId } },
-    });
-
+    const existing = await prisma.review.findUnique({ where: { userId_productId: { userId, productId } } });
     if (existing) throw new ApiError(400, 'You have already reviewed this product');
 
-    const review = await prisma.$transaction(async (tx) => {
-      const newReview = await tx.review.create({
-        data: {
-          userId,
-          productId,
-          ...data,
-        },
-      });
-
-      // Stats update will be triggered outside or in tx
-      return newReview;
+    const review = await prisma.review.create({
+      data: {
+        userId,
+        productId,
+        rating: data.rating,
+        title: data.title?.trim() || null,
+        body: data.body?.trim() || null,
+        images: data.images ?? [],
+        isVerified: true,
+      },
     });
 
     await reviewService.updateProductRating(productId);
@@ -90,14 +121,19 @@ export const reviewService = {
   /**
    * Update review
    */
-  updateReview: async (userId: string, reviewId: string, data: any) => {
+  updateReview: async (userId: string, reviewId: string, data: { rating?: number; title?: string; body?: string; images?: string[] }) => {
     const review = await prisma.review.findUnique({ where: { id: reviewId } });
     if (!review) throw new ApiError(404, 'Review not found');
     if (review.userId !== userId) throw new ApiError(403, 'You can only update your own review');
 
     const updated = await prisma.review.update({
       where: { id: reviewId },
-      data,
+      data: {
+        rating: data.rating,
+        title: data.title === undefined ? undefined : data.title.trim() || null,
+        body: data.body === undefined ? undefined : data.body.trim() || null,
+        images: data.images,
+      },
     });
 
     await reviewService.updateProductRating(review.productId);

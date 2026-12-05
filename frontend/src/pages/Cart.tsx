@@ -1,4 +1,5 @@
 import React from 'react';
+import { BUSINESS } from '@constants/business';
 import { imgUrl } from '@utils/image';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -30,7 +31,8 @@ const Cart: React.FC = () => {
   };
 
   const subtotal = getTotal();
-  const shipping = subtotal > 999 ? 0 : 99;
+  // Same rule as checkout and the server (coupons are applied at checkout).
+  const shipping = subtotal > BUSINESS.policy.freeShippingAbove ? 0 : BUSINESS.policy.shippingFee;
   const total = subtotal + shipping;
 
   return (
@@ -228,7 +230,7 @@ const Cart: React.FC = () => {
                     </div>
                     {shipping > 0 && (
                       <p className="text-[10px] text-brand-accent font-bold">
-                        Add ₹{(1000 - subtotal).toLocaleString('en-IN')} more for free shipping!
+                        Add ₹{(BUSINESS.policy.freeShippingAbove + 1 - subtotal).toLocaleString('en-IN')} more for free shipping!
                       </p>
                     )}
                   </div>

@@ -24,6 +24,8 @@ const TrackOrderEntry = lazy(() => import('@pages/TrackOrderEntry'));
 const OrderTracking = lazy(() => import('@pages/OrderTracking'));
 const Login = lazy(() => import('@pages/auth/Login'));
 const Register = lazy(() => import('@pages/auth/Register'));
+const ForgotPassword = lazy(() => import('@pages/auth/ForgotPassword'));
+const ResetPassword = lazy(() => import('@pages/auth/ResetPassword'));
 const LegalPage = lazy(() => import('@pages/legal/LegalPage'));
 const NotFound = lazy(() => import('@pages/NotFound'));
 const Unsubscribe = lazy(() => import('@pages/Unsubscribe'));
@@ -143,6 +145,8 @@ const App: React.FC = () => {
                       <Route path="/product/:slug" element={<ProductDetail />} />
                       <Route path="/login" element={<Login />} />
                       <Route path="/register" element={<Register />} />
+                      <Route path="/forgot-password" element={<ForgotPassword />} />
+                      <Route path="/reset-password" element={<ResetPassword />} />
 
                       {/* Public Browsing Routes (localStorage-based, no login needed) */}
                       <Route path="/cart" element={<Cart />} />

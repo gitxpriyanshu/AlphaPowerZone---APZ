@@ -15,8 +15,7 @@ export const getLogs = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const logSupplement = asyncHandler(async (req: Request, res: Response) => {
-  const { name, dosage } = req.body;
-  const result = await trackerService.logSupplement(req.user!.id!, name, dosage);
+  const result = await trackerService.logSupplement(req.user!.id!, req.body);
   return res.status(201).json(new ApiResponse(201, result, 'Supplement intake logged'));
 });
 

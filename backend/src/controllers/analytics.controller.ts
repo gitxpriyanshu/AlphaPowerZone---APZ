@@ -17,7 +17,7 @@ export const getRevenueChart = asyncHandler(async (req: Request, res: Response) 
 
 export const getTopProducts = asyncHandler(async (req: Request, res: Response) => {
   const { limit } = req.query;
-  const result = await analyticsService.getTopProducts(limit ? parseInt(limit as string) : 5);
+  const result = await analyticsService.getTopProducts(Math.min(50, Math.max(1, parseInt(String(limit || '5')) || 5)));
   return res.status(200).json(new ApiResponse(200, result, 'Top products fetched'));
 });
 
@@ -27,13 +27,15 @@ export const getOrderStatus = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const getCustomers = asyncHandler(async (req: Request, res: Response) => {
-  const result = await analyticsService.getCustomers();
+  const result = await analyticsService.getCustomers(req.query);
   return res.status(200).json(new ApiResponse(200, result, 'Customers fetched successfully'));
 });
 
 export const getAllOrders = asyncHandler(async (req: Request, res: Response) => {
-  const orders = await analyticsService.getAllOrders();
+  const page = await analyticsService.getAllOrders(req.query);
   // Staff without the "costs" permission don't see buying prices on order lines.
-  const result = seesCosts(req) ? orders : orders.map((o) => ({ ...o, items: o.items.map(({ wholesalePrice: _c, ...i }) => i) }));
+  const result = seesCosts(req)
+    ? page
+    : { ...page, orders: page.orders.map((o) => ({ ...o, items: o.items.map(({ wholesalePrice: _c, ...i }) => i) })) };
   return res.status(200).json(new ApiResponse(200, result, 'Orders fetched successfully'));
 });

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { sendOtp, verifyOtp } from '../controllers/otp.controller.js';
-import { register, login, refreshAccessToken, getProfile, updateProfile } from '../controllers/auth.controller.js';
+import { register, login, refreshAccessToken, getProfile, updateProfile, changePassword, forgotPassword, resetPassword } from '../controllers/auth.controller.js';
 import { verifyJWT } from '../middlewares/auth.middleware.js';
 import { validate } from '../middlewares/validate.middleware.js';
 import { z } from 'zod';
@@ -28,7 +28,19 @@ const updateProfileSchema = z.object({
     name: z.string().min(2, 'Name must be at least 2 characters').optional(),
     email: z.string().email('Invalid email address').optional(),
     phone: z.string().min(10, 'Invalid phone number').optional(),
+    currentPassword: z.string().max(128).optional(),
   }),
+});
+
+const newPassword = z.string().min(8, 'Password must be at least 8 characters').max(128);
+const changePasswordSchema = z.object({
+  body: z.object({ currentPassword: z.string().max(128).optional(), newPassword }),
+});
+const forgotPasswordSchema = z.object({
+  body: z.object({ email: z.string().trim().email('Invalid email address').max(254) }),
+});
+const resetPasswordSchema = z.object({
+  body: z.object({ token: z.string().min(20).max(200), password: newPassword }),
 });
 
 router.post('/register', loginRateLimiter, validate(registerSchema), register);
@@ -41,5 +53,8 @@ router.post('/otp/send', otpSendIpLimiter, loginRateLimiter, sendOtp);
 router.post('/otp/verify', loginRateLimiter, verifyOtp);
 router.get('/me', verifyJWT, getProfile);
 router.patch('/update-profile', verifyJWT, userRateLimiter, validate(updateProfileSchema), updateProfile);
+router.post('/change-password', verifyJWT, loginRateLimiter, validate(changePasswordSchema), changePassword);
+router.post('/forgot-password', otpSendIpLimiter, loginRateLimiter, validate(forgotPasswordSchema), forgotPassword);
+router.post('/reset-password', loginRateLimiter, validate(resetPasswordSchema), resetPassword);
 
 export default router;

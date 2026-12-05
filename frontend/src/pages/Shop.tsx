@@ -23,6 +23,7 @@ type ListFilter = (typeof LIST_FILTERS)[number];
 
 const SORTS: { value: string; label: string }[] = [
   { value: 'newest', label: 'Newest' },
+  { value: 'bestselling', label: 'Best Selling' },
   { value: 'price_asc', label: 'Price: Low to High' },
   { value: 'price_desc', label: 'Price: High to Low' },
   { value: 'rating', label: 'Best Rated' },
@@ -116,7 +117,7 @@ const Shop: React.FC = () => {
     [searchParams, category, lists, inStock, minPrice, maxPrice, sort, page]
   );
 
-  const { products, total, totalPages, isLoading } = useProducts(apiFilters);
+  const { products, total, totalPages, isLoading, correctedSearch } = useProducts(apiFilters);
 
   const { data: facets } = useQuery<Facets>({
     queryKey: ['facets', category],
@@ -357,6 +358,13 @@ const Shop: React.FC = () => {
                 </select>
               </div>
             </div>
+
+            {correctedSearch && !isLoading && (
+              <p className="mb-6 text-sm text-brand-text-secondary" role="status">
+                No results for <span className="line-through">"{searchParams.get('search')}"</span>. Showing results for{' '}
+                <span className="font-bold text-brand-text-primary">"{correctedSearch}"</span>.
+              </p>
+            )}
 
             {/* Product Grid: 2 columns on phones */}
             <AnimatePresence mode="wait">

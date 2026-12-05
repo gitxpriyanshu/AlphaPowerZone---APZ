@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatCurrency } from '@utils/format';
 import { useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { Search, Package, ExternalLink } from 'lucide-react';
@@ -29,11 +30,11 @@ const TrackOrderEntry: React.FC = () => {
   const handleGuestTrack = (e: React.FormEvent) => {
     e.preventDefault();
     if (orderId && email) {
-      navigate(`/orders/${orderId}/tracking?email=${encodeURIComponent(email)}`);
+      navigate(`/orders/${encodeURIComponent(orderId.trim().replace(/^#/, ''))}/tracking?email=${encodeURIComponent(email.trim())}`);
     }
   };
 
-  const activeOrders = myOrders?.filter((o: any) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED') || [];
+  const activeOrders = myOrders?.filter((o: any) => ['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPED'].includes(o.status)) || [];
 
   return (
     <div className="min-h-screen bg-brand-background pt-32 pb-24 px-6 md:px-12 lg:px-24">
@@ -44,10 +45,10 @@ const TrackOrderEntry: React.FC = () => {
       <div className="max-w-4xl mx-auto space-y-12">
         <div className="text-center space-y-4">
           <h1 className="text-4xl md:text-6xl font-black font-display italic uppercase tracking-tighter">
-            Track Your <span className="text-brand-accent">Gear</span>
+            Track Your <span className="text-brand-accent">Order</span>
           </h1>
           <p className="text-sm text-brand-text-secondary uppercase tracking-widest max-w-xl mx-auto">
-            Stay updated on your elite performance equipment.
+            See where your order is, right up to your door.
           </p>
         </div>
 
@@ -59,12 +60,11 @@ const TrackOrderEntry: React.FC = () => {
             ) : activeOrders.length > 0 ? (
               <div className="grid grid-cols-1 gap-6">
                 {activeOrders.map((order: any) => (
-                  <motion.div 
+                  <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    key={order.id} 
-                    className="premium-card p-6 flex flex-col md:flex-row md:items-center justify-between gap-6 hover:border-brand-accent transition-colors cursor-pointer"
-                    onClick={() => navigate(`/orders/${order.id}/tracking`)}
+                    key={order.id}
+                    className="premium-card p-6 flex flex-col md:flex-row md:items-center justify-between gap-6 hover:border-brand-accent transition-colors"
                   >
                     <div className="flex items-center gap-4">
                       <div className="w-12 h-12 bg-brand-surface-alt rounded-brand-md flex items-center justify-center text-brand-accent">
@@ -72,16 +72,18 @@ const TrackOrderEntry: React.FC = () => {
                       </div>
                       <div>
                         <p className="text-[10px] font-mono uppercase text-brand-text-muted">Order #{order.id.slice(-8).toUpperCase()}</p>
-                        <h4 className="font-bold text-sm uppercase">{new Date(order.createdAt).toLocaleDateString()}</h4>
+                        <h4 className="font-bold text-sm">{new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</h4>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-6">
                       <div className="text-center md:text-right">
                         <p className="text-[10px] font-mono uppercase text-brand-text-muted">Total</p>
-                        <p className="font-black font-mono">₹{order.total.toFixed(2)}</p>
+                        <p className="font-black font-mono">{formatCurrency(order.total)}</p>
                       </div>
                       <Badge variant="primary">{order.status}</Badge>
-                      <Button size="sm" className="gap-2">Track <ExternalLink size={14}/></Button>
+                      <Button size="sm" className="gap-2" onClick={() => navigate(`/orders/${order.id}/tracking`)}>
+                        Track <ExternalLink size={14} />
+                      </Button>
                     </div>
                   </motion.div>
                 ))}
@@ -97,12 +99,12 @@ const TrackOrderEntry: React.FC = () => {
         ) : (
           <form onSubmit={handleGuestTrack} className="premium-card p-10 max-w-xl mx-auto space-y-6">
             <h3 className="text-xl font-black font-display italic uppercase tracking-tighter mb-2 text-center">Find Your Order</h3>
-            <p className="text-xs text-brand-text-secondary text-center mb-8 uppercase tracking-widest">Enter your order ID and email to track your shipment.</p>
+            <p className="text-xs text-brand-text-secondary text-center mb-8">Enter the order number from your confirmation email (e.g. RXRGYI5C) and the email you used to order.</p>
             
             <div className="space-y-4">
               <Input 
-                label="Order ID" 
-                placeholder="e.g. cm0abc123..." 
+                label="Order number"
+                placeholder="e.g. RXRGYI5C" 
                 value={orderId}
                 onChange={(e) => setOrderId(e.target.value)}
                 required
@@ -117,7 +119,7 @@ const TrackOrderEntry: React.FC = () => {
               />
             </div>
             <Button type="submit" fullWidth className="mt-8 gap-2">
-              <Search size={18} /> Locate Package
+              <Search size={18} /> Track Order
             </Button>
           </form>
         )}

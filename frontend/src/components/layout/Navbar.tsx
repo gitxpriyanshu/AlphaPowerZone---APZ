@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ShoppingBag, Heart, User, Menu, X, 
-  Search, ChevronDown, Zap, Globe
+  Search, Zap, Wallet
 } from 'lucide-react';
 import { FiInstagram, FiTwitter, FiYoutube } from 'react-icons/fi';
 import { useAuthStore } from '@store/authStore';
@@ -12,6 +12,8 @@ import { useUIStore } from '@store/uiStore';
 import { cn } from '@utils/cn';
 import Button from '@components/ui/Button';
 import InstallAppButton from '@components/ui/InstallAppButton';
+import SearchOverlay from './SearchOverlay';
+import { BUSINESS } from '@constants/business';
 
 const Navbar: React.FC = () => {
   const navigate = useNavigate();
@@ -19,6 +21,8 @@ const Navbar: React.FC = () => {
   const { openModal } = useUIStore();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const closeSearch = React.useCallback(() => setIsSearchOpen(false), []);
   const { items } = useCartStore();
   const location = useLocation();
 
@@ -26,7 +30,7 @@ const Navbar: React.FC = () => {
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', handleScroll);
+    window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
@@ -40,7 +44,7 @@ const Navbar: React.FC = () => {
     { label: 'Supplements', path: '/shop/supplements' },
     { label: 'Footwear', path: '/shop/footwear' },
     { label: 'Clothing', path: '/shop/clothing' },
-    { label: 'Elite AI', path: '/fitness' },
+    { label: 'AI Fitness Plan', path: '/fitness' },
     { label: 'About', path: '/about' },
   ];
 
@@ -48,14 +52,14 @@ const Navbar: React.FC = () => {
     <>
       <header className={cn(
         "fixed top-0 left-0 w-full z-[1000] transition-all duration-500",
-        isScrolled ? "bg-white/80 backdrop-blur-xl border-b border-brand-border py-4" : "bg-transparent py-8"
+        isScrolled ? "bg-white/80 backdrop-blur-xl border-b border-brand-border py-4" : "bg-transparent pb-5"
       )}>
-        {/* Announcement Bar */}
+        {/* Announcement Bar (in the page flow, so it never covers the logo) */}
         {!isScrolled && (
-          <div className="absolute top-0 left-0 w-full bg-brand-text-primary text-white py-2 text-[8px] font-black uppercase tracking-[0.3em] flex items-center justify-center gap-4">
-            <span className="flex items-center gap-2"><Zap size={10} className="text-brand-accent fill-brand-accent" /> Free shipping on orders over ₹999</span>
-            <span className="opacity-30">|</span>
-            <span className="flex items-center gap-2"><Globe size={10} className="text-brand-accent" /> Serving elite athletes across India</span>
+          <div className="w-full mb-4 bg-brand-text-primary text-white py-2 px-4 text-[10px] font-black uppercase tracking-[0.2em] flex items-center justify-center gap-4">
+            <span className="flex items-center gap-2"><Zap size={11} className="text-brand-accent fill-brand-accent" /> Free shipping above ₹{BUSINESS.policy.freeShippingAbove.toLocaleString('en-IN')}</span>
+            <span className="opacity-30 hidden sm:inline">|</span>
+            <span className="hidden sm:flex items-center gap-2"><Wallet size={11} className="text-brand-accent" /> Cash on Delivery across India</span>
           </div>
         )}
 
@@ -100,13 +104,13 @@ const Navbar: React.FC = () => {
 
           {/* Action Icons */}
           <div className="flex items-center gap-3 md:gap-5 shrink-0">
-            <button onClick={() => navigate('/shop')} className="text-brand-text-primary hover:text-brand-accent transition-colors">
+            <button onClick={() => setIsSearchOpen(true)} aria-label="Search products" className="text-brand-text-primary hover:text-brand-accent transition-colors">
               <Search size={20} />
             </button>
-            <Link to="/wishlist" className="relative text-brand-text-primary hover:text-brand-accent transition-colors hidden sm:block">
+            <Link to="/wishlist" aria-label="Wishlist" className="relative text-brand-text-primary hover:text-brand-accent transition-colors hidden sm:block">
               <Heart size={20} />
             </Link>
-            <button onClick={() => navigate('/cart')} className="relative text-brand-text-primary hover:text-brand-accent transition-colors">
+            <button onClick={() => navigate('/cart')} aria-label={`Cart, ${cartCount} items`} className="relative text-brand-text-primary hover:text-brand-accent transition-colors">
               <ShoppingBag size={20} />
               <AnimatePresence>
                 {cartCount > 0 && (
@@ -123,7 +127,7 @@ const Navbar: React.FC = () => {
               </AnimatePresence>
             </button>
             {isAuthenticated ? (
-              <Link to="/profile">
+              <Link to="/profile" aria-label="My account">
                 <div className="flex items-center gap-3 pl-4 border-l border-brand-border group">
                   <div className="w-8 h-8 rounded-full bg-brand-surface-alt flex items-center justify-center text-brand-text-muted group-hover:bg-brand-accent group-hover:text-white transition-all">
                     <User size={16} />
@@ -147,6 +151,8 @@ const Navbar: React.FC = () => {
             {/* Mobile Menu Toggle */}
             <button 
               className="lg:hidden p-2 bg-brand-surface-alt rounded-brand-md"
+              aria-label={isMobileMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={isMobileMenuOpen}
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             >
               {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
@@ -154,6 +160,8 @@ const Navbar: React.FC = () => {
           </div>
         </div>
       </header>
+
+      <SearchOverlay open={isSearchOpen} onClose={closeSearch} />
 
       {/* Mobile Menu Overlay */}
       <AnimatePresence>
@@ -175,7 +183,7 @@ const Navbar: React.FC = () => {
             >
               <div className="flex justify-between items-center mb-16">
                 <span className="text-xl font-black font-display italic uppercase">Menu</span>
-                <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 bg-brand-surface-alt rounded-full">
+                <button onClick={() => setIsMobileMenuOpen(false)} aria-label="Close menu" className="p-2 bg-brand-surface-alt rounded-full">
                   <X size={20} />
                 </button>
               </div>
@@ -198,14 +206,23 @@ const Navbar: React.FC = () => {
               </nav>
               <div className="mt-auto space-y-6">
                 <InstallAppButton />
-                <Link to="/profile" className="block">
-                  <Button variant="outline" fullWidth>My Account</Button>
+                <Link to="/wishlist" className="block">
+                  <Button variant="ghost" fullWidth>Wishlist</Button>
                 </Link>
-                <div className="flex justify-center gap-6 text-brand-text-muted">
-                  <FiInstagram size={20} />
-                  <FiTwitter size={20} />
-                  <FiYoutube size={20} />
-                </div>
+                {isAuthenticated ? (
+                  <Link to="/profile" className="block">
+                    <Button variant="outline" fullWidth>My Account</Button>
+                  </Link>
+                ) : (
+                  <Button variant="outline" fullWidth onClick={() => { setIsMobileMenuOpen(false); openModal('login'); }}>Sign In</Button>
+                )}
+                {(BUSINESS.social.instagram || BUSINESS.social.twitter || BUSINESS.social.youtube) && (
+                  <div className="flex justify-center gap-6 text-brand-text-muted">
+                    {BUSINESS.social.instagram && <a href={BUSINESS.social.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram"><FiInstagram size={20} /></a>}
+                    {BUSINESS.social.twitter && <a href={BUSINESS.social.twitter} target="_blank" rel="noopener noreferrer" aria-label="X (Twitter)"><FiTwitter size={20} /></a>}
+                    {BUSINESS.social.youtube && <a href={BUSINESS.social.youtube} target="_blank" rel="noopener noreferrer" aria-label="YouTube"><FiYoutube size={20} /></a>}
+                  </div>
+                )}
               </div>
             </motion.div>
           </>

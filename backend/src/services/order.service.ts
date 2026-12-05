@@ -63,20 +63,29 @@ export const orderService = {
   },
 
   /** Track order as guest (requires Order ID + the account email). */
+  /**
+   * Track without logging in: order number (the 8-character code in emails, e.g. RXRGYI5C, or the
+   * full id) plus the email on the account.
+   */
   trackGuestOrder: async (orderId: string, email: string) => {
-    const order = await prisma.order.findUnique({
-      where: { id: String(orderId).trim() },
+    const code = String(orderId).trim().replace(/^#/, '');
+    const mail = String(email).trim();
+    if (code.length < 6 || code.length > 40) throw new ApiError(404, 'No order found with these details');
+    const order = await prisma.order.findFirst({
+      where: {
+        user: { email: { equals: mail, mode: 'insensitive' } },
+        ...(code.length <= 12 ? { id: { endsWith: code.toLowerCase() } } : { id: code }),
+      },
       include: {
         items: { include: { product: { select: productPublicSelect } } },
         address: true,
         user: { select: { email: true, name: true } },
+        shipmentEvents: { orderBy: { eventAt: 'desc' }, take: 50 },
       },
     });
 
     // Same error for "no such order" and "wrong email" so IDs can't be probed.
-    if (!order || order.user.email.toLowerCase() !== String(email).trim().toLowerCase()) {
-      throw new ApiError(404, 'No order found with these details');
-    }
+    if (!order) throw new ApiError(404, 'No order found with these details');
 
     return sanitizeOrderForCustomer(order);
   },

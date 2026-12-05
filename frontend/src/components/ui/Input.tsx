@@ -1,4 +1,4 @@
-import React, { InputHTMLAttributes, forwardRef, useState, useEffect } from 'react';
+import React, { InputHTMLAttributes, forwardRef, useState, useEffect, useId } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@utils/cn';
 
@@ -14,6 +14,10 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 const Input = forwardRef<HTMLInputElement, InputProps>(
   ({ className, label, error, hint, leftIcon, rightIcon, showPasswordToggle, type, required, onFocus, onBlur, value, ...props }, ref) => {
     const [isFocused, setIsFocused] = useState(false);
+    // Tie the label, hint and error to the input so screen readers announce them.
+    const autoId = useId();
+    const inputId = props.id || autoId;
+    const noteId = `${inputId}-note`;
     const [internalValue, setInternalValue] = useState(props.defaultValue || '');
     
     // Sync with defaultValue changes (e.g. after async fetch)
@@ -30,7 +34,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="w-full space-y-1 group">
         {label && (
-          <label className="block text-[10px] font-black uppercase tracking-widest text-brand-text-muted ml-1 mb-1.5">
+          <label htmlFor={inputId} className="block text-[10px] font-black uppercase tracking-widest text-brand-text-muted ml-1 mb-1.5">
             {label} {required && <span className="text-brand-error">*</span>}
           </label>
         )}
@@ -44,7 +48,11 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
 
           <input
             ref={ref}
+            id={inputId}
             type={type}
+            aria-required={required || undefined}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error || hint ? noteId : undefined}
             className={cn(
               'w-full bg-brand-surface border border-brand-border text-brand-text-primary rounded-brand-md px-4 py-3 outline-none transition-all focus:border-brand-accent focus:ring-1 focus:ring-brand-accent/20',
               leftIcon && 'pl-11',
@@ -78,6 +86,8 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
         <AnimatePresence>
           {error ? (
             <motion.p
+              id={noteId}
+              role="alert"
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
@@ -87,7 +97,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
               {error}
             </motion.p>
           ) : hint ? (
-            <p className="text-xs text-brand-text-muted ml-1 mt-1.5">{hint}</p>
+            <p id={noteId} className="text-xs text-brand-text-muted ml-1 mt-1.5">{hint}</p>
           ) : null}
         </AnimatePresence>
       </div>

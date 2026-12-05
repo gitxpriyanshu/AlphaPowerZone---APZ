@@ -58,9 +58,10 @@ const AuthModal: React.FC = () => {
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
             className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md z-[1001] p-4"
           >
-            <div className="premium-card p-10 relative bg-brand-surface border-brand-border">
+            <div className="premium-card p-6 sm:p-10 relative bg-brand-surface border-brand-border">
               <button
                 onClick={closeModal}
+                aria-label="Close"
                 className="absolute right-6 top-6 text-brand-text-muted hover:text-brand-accent transition-colors bg-brand-surface-alt p-2 rounded-full"
               >
                 <X size={20} />
@@ -71,7 +72,7 @@ const AuthModal: React.FC = () => {
                   <span className="text-brand-accent">Login</span> Required
                 </h2>
                 <p className="text-sm text-brand-text-secondary">
-                  Access your elite gear and saved progress.
+                  Log in to continue. Your cart and wishlist are kept.
                 </p>
               </div>
 
@@ -90,6 +91,7 @@ const AuthModal: React.FC = () => {
                     type="email"
                     required
                     value={email}
+                    autoComplete="email"
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full bg-brand-surface-alt border border-brand-border rounded-brand-md px-4 py-3 text-brand-text-primary focus:outline-none focus:border-brand-accent transition-colors"
                     placeholder="Enter your email"
@@ -103,6 +105,7 @@ const AuthModal: React.FC = () => {
                     type="password"
                     required
                     value={password}
+                    autoComplete="current-password"
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full bg-brand-surface-alt border border-brand-border rounded-brand-md px-4 py-3 text-brand-text-primary focus:outline-none focus:border-brand-accent transition-colors"
                     placeholder="Enter your password"
@@ -113,6 +116,11 @@ const AuthModal: React.FC = () => {
                   {isLoading ? 'Authenticating...' : 'Sign In'}
                 </Button>
               </form>
+
+              <div className="mt-4 flex items-center justify-between text-xs">
+                <Link to="/forgot-password" onClick={closeModal} className="text-brand-accent font-bold hover:underline">Forgot password?</Link>
+                <Link to="/login?mode=otp" onClick={closeModal} className="text-brand-text-secondary hover:text-brand-accent">Log in with mobile OTP</Link>
+              </div>
 
               <div className="mt-6 text-center">
                 <p className="text-xs text-brand-text-muted">
