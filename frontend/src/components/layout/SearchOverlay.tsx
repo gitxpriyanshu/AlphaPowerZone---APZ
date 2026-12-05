@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useQuery } from '@tanstack/react-query';
-import { Search, X, Clock, ArrowRight } from 'lucide-react';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { Search, X, Clock, ArrowRight, Tag, LayoutGrid } from 'lucide-react';
 import axiosInstance from '@config/axiosInstance';
 import { useDebounce } from '@hooks/useDebounce';
 import { imgUrl } from '@utils/image';
@@ -28,6 +28,36 @@ const saveRecent = (q: string) => {
   }
 };
 
+interface Suggest {
+  products: { id: string; name: string; slug: string; image: string | null; price: number; stock: number; brand: { name: string } | null }[];
+  brands: { name: string; slug: string }[];
+  categories: { name: string; slug: string }[];
+  total: number;
+  correctedSearch?: string;
+}
+
+/** Bold the parts of `text` that start with a typed word. */
+const Highlight: React.FC<{ text: string; words: string[] }> = ({ text, words }) => {
+  // Same idea as the search itself: "t shirt" is one word, and "tshirt" also lights up "T-Shirt".
+  const merged: string[] = [];
+  for (const w of words.map((x) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean)) {
+    const last = merged[merged.length - 1];
+    if (last && (last.length === 1 || w.length === 1)) merged[merged.length - 1] = last + w;
+    else merged.push(w);
+  }
+  const useful = merged
+    .filter((w) => w.length >= 2)
+    .map((w) => [...w].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("[\\s\\-'’._/]?"));
+  if (!useful.length) return <>{text}</>;
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(${useful.join('|')})`, 'giu');
+  const parts = text.split(re);
+  return (
+    <>
+      {parts.map((part, i) => (i % 2 === 1 ? <mark key={i} className="bg-transparent text-brand-accent font-black">{part}</mark> : part))}
+    </>
+  );
+};
+
 /**
  * Full-width search panel: suggestions appear while typing (top 6 products), Enter shows every
  * result in the shop. Remembers the last few searches on this device.
@@ -39,7 +69,7 @@ const SearchOverlay: React.FC<{ open: boolean; onClose: () => void }> = ({ open,
   const [q, setQ] = useState('');
   const [recent, setRecent] = useState<string[]>([]);
   const [active, setActive] = useState(-1);
-  const term = useDebounce(q.trim(), 200);
+  const term = useDebounce(q.trim(), 150);
 
   useEffect(() => {
     if (!open) return;
@@ -57,18 +87,20 @@ const SearchOverlay: React.FC<{ open: boolean; onClose: () => void }> = ({ open,
     };
   }, [open, onClose]);
 
-  const { data, isFetching } = useQuery({
+  // One small request per pause in typing: best products plus matching brands and categories.
+  const { data, isFetching } = useQuery<Suggest>({
     queryKey: ['search-suggest', term],
-    queryFn: async () =>
-      (await axiosInstance.get('/products', { params: { search: term, limit: 6 }, silent: true } as any)).data.data as {
-        products: any[];
-        total: number;
-        correctedSearch?: string;
-      },
+    queryFn: async () => (await axiosInstance.get('/products/suggest', { params: { q: term }, silent: true } as any)).data.data,
     enabled: open && term.length >= 2,
     staleTime: 60_000,
+    placeholderData: keepPreviousData,
   });
   const results = term.length >= 2 ? data?.products || [] : [];
+  const words = (data?.correctedSearch || term).split(/\s+/);
+  const chips = term.length >= 2 ? [
+    ...(data?.categories || []).map((c) => ({ key: `c-${c.slug}`, label: c.name, to: `/shop/${c.slug}`, icon: LayoutGrid })),
+    ...(data?.brands || []).map((b) => ({ key: `b-${b.slug}`, label: b.name, to: `/shop?brand=${b.slug}`, icon: Tag })),
+  ] : [];
 
   const go = (search: string) => {
     const s = search.trim();
@@ -148,11 +180,29 @@ const SearchOverlay: React.FC<{ open: boolean; onClose: () => void }> = ({ open,
               </div>
 
               {term.length >= 2 ? (
-                <div id="search-suggestions" className="py-4">
+                <div id="search-suggestions" className={`py-4 transition-opacity ${isFetching ? 'opacity-70' : ''}`}>
                   {data?.correctedSearch && (
                     <p className="text-sm text-brand-text-secondary mb-3">
                       Showing results for <span className="font-bold text-brand-text-primary">"{data.correctedSearch}"</span>
                     </p>
+                  )}
+                  {chips.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mb-3">
+                      {chips.map((c) => (
+                        <Link
+                          key={c.key}
+                          to={c.to}
+                          onClick={() => {
+                            saveRecent(q.trim());
+                            onClose();
+                            setQ('');
+                          }}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-brand-border text-sm font-bold hover:border-brand-accent hover:text-brand-accent"
+                        >
+                          <c.icon size={14} className="text-brand-text-muted" /> {c.label}
+                        </Link>
+                      ))}
+                    </div>
                   )}
                   {results.length > 0 ? (
                     <ul role="listbox" className="divide-y divide-brand-border">
@@ -164,7 +214,7 @@ const SearchOverlay: React.FC<{ open: boolean; onClose: () => void }> = ({ open,
                             className={`w-full flex items-center gap-4 py-3 px-2 text-left rounded-brand-md ${i === active ? 'bg-brand-surface-alt' : ''}`}
                           >
                             <img
-                              src={imgUrl(p.images?.[0], 120) || '/images/placeholder.jpg'}
+                              src={imgUrl(p.image || undefined, 120) || '/images/placeholder.jpg'}
                               alt=""
                               width={48}
                               height={48}
@@ -172,9 +222,9 @@ const SearchOverlay: React.FC<{ open: boolean; onClose: () => void }> = ({ open,
                               className="w-12 h-12 object-cover rounded-brand-md bg-brand-surface-alt shrink-0"
                             />
                             <span className="flex-1 min-w-0">
-                              <span className="block font-bold truncate">{p.name}</span>
+                              <span className="block font-bold truncate"><Highlight text={p.name} words={words} /></span>
                               <span className="block text-xs text-brand-text-muted truncate">
-                                {[p.brand?.name, p.category?.name].filter(Boolean).join(' · ')}
+                                {p.brand?.name}
                                 {p.stock <= 0 && <span className="text-red-500"> · Out of stock</span>}
                               </span>
                             </span>
@@ -184,7 +234,7 @@ const SearchOverlay: React.FC<{ open: boolean; onClose: () => void }> = ({ open,
                       ))}
                     </ul>
                   ) : (
-                    !isFetching && <p className="py-6 text-center text-brand-text-secondary">No products match "{term}".</p>
+                    !isFetching && !chips.length && <p className="py-6 text-center text-brand-text-secondary">No products match "{term}".</p>
                   )}
                   {(data?.total || 0) > results.length && (
                     <button onClick={() => go(q)} className="mt-3 w-full flex items-center justify-center gap-2 py-3 font-bold text-brand-accent hover:underline">

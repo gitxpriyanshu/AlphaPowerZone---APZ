@@ -7,6 +7,7 @@ import { getRedis, closeRedis } from './src/config/redis.js';
 import { startCartReminderJob, stopCartReminderJob } from './src/services/cartReminder.service.js';
 import { startExpiryJob, stopExpiryJob } from './src/services/expiry.service.js';
 import { startStockAlertJob, stopStockAlertJob } from './src/services/stockAlert.service.js';
+import { ensureSearchText } from './src/services/searchIndex.service.js';
 
 await initMonitoring();
 getRedis(); // connect early (optional; the app works without it)
@@ -34,6 +35,8 @@ const startServer = async () => {
         startCartReminderJob();
         startExpiryJob();
         startStockAlertJob();
+        // Fill in search text for products that don't have it yet (first deploy, seed scripts).
+        void ensureSearchText();
       });
       // Render's proxy keeps connections open for up to 60 s; stay open a little longer than that
       // so it never sends a request on a socket we just closed (random 502s).

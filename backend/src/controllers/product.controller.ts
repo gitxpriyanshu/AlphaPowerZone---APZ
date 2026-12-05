@@ -14,6 +14,11 @@ import { uniqueSlug } from '../utils/slug.js';
 import { expiryReport } from '../services/expiry.service.js';
 import { importCatalog, exportCatalogCsv, templateCsv } from '../services/catalogImport.service.js';
 import { sizeChartService } from '../services/sizeChart.service.js';
+import { refreshSearchText } from '../services/searchIndex.service.js';
+
+/** Update the search text after a catalog change; a failure is logged and never fails the save. */
+const reindex = (where: Prisma.ProductWhereInput) =>
+  refreshSearchText(where).catch((e) => console.error('[search] reindex failed:', e?.message));
 
 const parseProductBody = (body: any) => {
   const parsed = productInputSchema.safeParse(body);
@@ -45,6 +50,11 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
   return res.status(200).json(
     new ApiResponse(200, result, 'Products fetched successfully')
   );
+});
+
+/** GET /products/suggest?q=: search-box suggestions (products, brands, categories). */
+export const suggestProducts = asyncHandler(async (req: Request, res: Response) => {
+  res.json(new ApiResponse(200, await productService.suggest(String(req.query.q || ''))));
 });
 
 /**
@@ -117,6 +127,7 @@ export const createProduct = asyncHandler(async (req: Request, res: Response) =>
     return tx.product.findUnique({ where: { id: created.id }, include: productInclude });
   });
 
+  await reindex({ id: product!.id });
   return res.status(201).json(new ApiResponse(201, product, 'Product created successfully'));
 });
 
@@ -164,6 +175,7 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
     return tx.product.findUnique({ where: { id }, include: productInclude });
   });
 
+  await reindex({ id });
   return res.status(200).json(new ApiResponse(200, product, 'Product updated successfully'));
 });
 
@@ -219,6 +231,7 @@ export const updateBrand = asyncHandler(async (req: Request, res: Response) => {
       ...(isActive !== undefined && { isActive }),
     },
   });
+  if (brand.name !== existing.name) await reindex({ brandId: id });
   return res.status(200).json(new ApiResponse(200, brand, 'Brand updated successfully'));
 });
 
@@ -293,6 +306,9 @@ export const updateCategory = asyncHandler(async (req: Request, res: Response) =
       ...(parentId !== undefined && { parentId }),
     }
   });
+  if (category.name !== existing.name || category.parentId !== existing.parentId) {
+    await reindex({ OR: [{ categoryId: id }, { category: { parentId: id } }] });
+  }
 
   return res.status(200).json(
     new ApiResponse(200, category, 'Category updated successfully')
@@ -311,12 +327,17 @@ export const deleteCategory = asyncHandler(async (req: Request, res: Response) =
   }
 
   // Update products to set categoryId to null (no category)
+  const affected = await prisma.product.findMany({
+    where: { OR: [{ categoryId: existing.id }, { category: { parentId: existing.id } }] },
+    select: { id: true },
+  });
   await prisma.product.updateMany({
     where: { categoryId: existing.id },
     data: { categoryId: null }
   });
 
   await prisma.category.delete({ where: { id } });
+  if (affected.length) await reindex({ id: { in: affected.map((p) => p.id) } });
 
   return res.status(200).json(
     new ApiResponse(200, {}, 'Category deleted successfully')
@@ -342,6 +363,7 @@ export const reassignProducts = asyncHandler(async (req: Request, res: Response)
     });
   }
 
+  await reindex({ id: { in: reassignments.map((r: any) => String(r.productId)) } });
   return res.status(200).json(
     new ApiResponse(200, {}, 'Products reassigned successfully')
   );
@@ -373,7 +395,10 @@ export const importProductsCsv = asyncHandler(async (req: Request, res: Response
   if (typeof csv !== 'string' || !csv.trim()) throw new ApiError(400, 'Choose a CSV file to upload');
   if (csv.length > 5_000_000) throw new ApiError(400, 'The file is too large (5 MB max). Split it into smaller files.');
   const dryRun = req.query.dryRun !== 'false';
+  const startedAt = new Date();
   const result = await importCatalog(csv, { dryRun, canSeeCosts: seesCosts(req) });
+  // Imported products were saved (updatedAt) during the import.
+  if (!dryRun && result.applied) await reindex({ updatedAt: { gte: startedAt } });
   // The activity log records real imports as a summary (not the whole file); previews aren't changes.
   if (dryRun || !result.applied) res.locals.skipAudit = true;
   else res.locals.auditDetails = { summary: result.summary, rows: result.rows.length };

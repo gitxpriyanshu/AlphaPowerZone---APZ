@@ -1,11 +1,14 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_URL")
+  /// pg_trgm: fast "contains" search on Product.searchText
+  extensions = [pg_trgm]
 }
 
 model User {
@@ -92,6 +95,9 @@ model Product {
   sizeChartId    String?
   /// Short fit advice shown by the size picker, e.g. "Runs small: order one size up"
   fitNote        String?
+  /// Lower-case text searched by the shop (name, brand, category, tags, options...). Kept up to
+  /// date by the app (services/searchIndex.service.ts); never edited by hand.
+  searchText     String            @default("")
   stock          Int               @default(0)
   sku            String?           @unique
   tags           String[]
@@ -115,6 +121,7 @@ model Product {
 
   @@index([categoryId])
   @@index([brandId])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
 }
 
 /// One buyable option of a product: a size, colour, flavour and/or weight with its own price and stock.
