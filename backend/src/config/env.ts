@@ -98,6 +98,15 @@ const envSchema = z.object({
   /** Optional coupon code mentioned in the second reminder (create it in the dashboard first). */
   CART_REMINDER_COUPON: z.string().max(30).optional(),
 
+  /**
+   * Supplement expiry. Stock closer than EXPIRY_MIN_SHELF_DAYS to its best-before date is hidden
+   * from the shop and can't be bought (EXPIRY_AUTO_HIDE=false only blocks checkout). The owner gets
+   * a daily email listing hidden stock and stock expiring within EXPIRY_ALERT_DAYS.
+   */
+  EXPIRY_MIN_SHELF_DAYS: z.coerce.number().int().min(0).max(365).default(30),
+  EXPIRY_ALERT_DAYS: z.coerce.number().int().min(1).max(730).default(90),
+  EXPIRY_AUTO_HIDE: z.enum(['true', 'false']).default('true'),
+
   /** Error tracking (sentry.io). Errors are only logged when unset. */
   SENTRY_DSN: z.string().url().optional(),
   SENTRY_ENVIRONMENT: z.string().optional(),

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { Prisma, Audience } from '@prisma/client';
 import { ApiError } from '../utils/ApiError.js';
+import { parseExpiry, visibilityAfterSave } from '../utils/expiry.js';
 
 /**
  * Product variants: every product has at least one variant. A variant is one buyable
@@ -65,6 +66,13 @@ export const variantInputSchema = z
     sku: optionText,
     images: z.array(z.string().max(2000)).max(10).optional(),
     isActive: z.boolean().optional().default(true),
+    /** Best-before date (YYYY-MM-DD, DD/MM/YYYY or MM/YYYY). Omitted = keep; null/"" = no expiry. */
+    expiryDate: z.union([z.string().max(30), z.null()]).optional(),
+    batchNo: z
+      .union([z.string(), z.null()])
+      .optional()
+      .transform((v) => (v === undefined ? undefined : clean(v)))
+      .refine((v) => !v || v.length <= 40, 'Batch number must be 40 characters or fewer'),
   })
   .transform((v, ctx) => {
     const price =
@@ -72,7 +80,11 @@ export const variantInputSchema = z
     if (price > v.mrp) {
       ctx.addIssue({ code: 'custom', message: 'Selling price cannot be more than MRP' });
     }
-    return { ...v, price, optionKey: optionKeyOf(v) };
+    const expiryDate = v.expiryDate === undefined ? undefined : parseExpiry(v.expiryDate);
+    if (expiryDate === undefined && v.expiryDate !== undefined) {
+      ctx.addIssue({ code: 'custom', message: `Expiry date "${v.expiryDate}" is not a date (use DD/MM/YYYY or MM/YYYY)` });
+    }
+    return { ...v, price, expiryDate, optionKey: optionKeyOf(v) };
   });
 
 export type VariantInput = z.output<typeof variantInputSchema>;
@@ -216,8 +228,8 @@ export const saveVariants = async (tx: Prisma.TransactionClient, productId: stri
       comparePrice: v.mrp,
       stock: v.stock,
       sku: v.sku,
-      isActive: v.isActive,
       position,
+      ...(v.batchNo !== undefined && { batchNo: v.batchNo }),
     };
     const claimedById = new Set(incoming.map((i) => i.id).filter(Boolean));
     const byIdMatch = v.id ? byId.get(v.id) : undefined;
@@ -225,18 +237,29 @@ export const saveVariants = async (tx: Prisma.TransactionClient, productId: stri
     // Reuse a row by id, or by identical options (re-adding a retired size), unless another row claims it by id.
     const match = byIdMatch || (byKeyMatch && !claimedById.has(byKeyMatch.id) ? byKeyMatch : undefined);
     if (match && !keep.has(match.id)) {
+      const expiryDate = v.expiryDate === undefined ? match.expiryDate : v.expiryDate;
       await tx.productVariant.update({
         where: { id: match.id },
         data: {
           ...data,
+          expiryDate,
+          ...visibilityAfterSave(expiryDate, v.isActive, match.expiryHidden),
           wholesalePrice: v.wholesalePrice ?? match.wholesalePrice,
           images: v.images ?? match.images,
         },
       });
       keep.add(match.id);
     } else {
+      const expiryDate = v.expiryDate ?? null;
       const created = await tx.productVariant.create({
-        data: { ...data, productId, wholesalePrice: v.wholesalePrice ?? 0, images: v.images ?? [] },
+        data: {
+          ...data,
+          expiryDate,
+          ...visibilityAfterSave(expiryDate, v.isActive, false),
+          productId,
+          wholesalePrice: v.wholesalePrice ?? 0,
+          images: v.images ?? [],
+        },
       });
       keep.add(created.id);
     }

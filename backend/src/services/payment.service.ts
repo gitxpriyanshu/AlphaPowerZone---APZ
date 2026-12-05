@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import razorpay from '../config/razorpay.js';
 import prisma from '../config/database.js';
 import { env } from '../config/env.js';
+import { isSellable } from '../utils/expiry.js';
 import { ApiError } from '../utils/ApiError.js';
 import { syncProductSummary, variantLabelOf } from './variant.service.js';
 import { assignInvoiceNumber } from './invoice.service.js';
@@ -103,6 +104,12 @@ export const priceItems = async (cartItems: CartInput) => {
   const items: PricedItem[] = [];
   for (const { product, variant, qty } of merged.values()) {
     const label = variantLabelOf(variant);
+    // Never sell stock that is expired or too close to its best-before date (the hourly job
+    // hides it from the shop; this catches anything in between).
+    if (!isSellable(variant.expiryDate)) {
+      const what = label ? `${product.name} (${label})` : product.name;
+      throw new ApiError(400, `${what} is not available right now. Please remove it from your cart.`);
+    }
     if (variant.stock < qty) {
       const what = label ? `${product.name} (${label})` : product.name;
       throw new ApiError(400, variant.stock > 0 ? `Only ${variant.stock} left in stock for ${what}` : `${what} is out of stock`);

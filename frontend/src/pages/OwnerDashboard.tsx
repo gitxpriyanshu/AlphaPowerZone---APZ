@@ -36,7 +36,8 @@ import {
   FiRefreshCw,
   FiPackage,
   FiEdit3,
-  FiTrash2
+  FiTrash2,
+  FiDownload
 } from 'react-icons/fi';
 import { FaIndianRupeeSign } from "react-icons/fa6";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
@@ -56,6 +57,9 @@ import ReturnsManager from '../components/admin/ReturnsManager';
 import StaffManager from '../components/admin/StaffManager';
 import ActivityLog from '../components/admin/ActivityLog';
 import CartRecoveryCard from '../components/admin/CartRecoveryCard';
+import ExpiryWatchCard from '../components/admin/ExpiryWatchCard';
+import BulkUploadModal, { downloadCatalogCsv } from '../components/admin/BulkUploadModal';
+import { toCsv, saveFile, istDate } from '../utils/csv';
 import ChangePasswordModal from '../components/admin/ChangePasswordModal';
 import { useOwnerStore, type Permission } from '../store/ownerStore';
 import type { Brand } from '../types/product';
@@ -84,6 +88,9 @@ const OwnerDashboard = () => {
   
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [isAddProductModalOpen, setIsAddProductModalOpen] = useState(false);
+  const [isBulkOpen, setIsBulkOpen] = useState(false);
+  // Bumped after product saves so the expiry list reloads.
+  const [catalogVersion, setCatalogVersion] = useState(0);
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false);
   const [isEditingCategory, setIsEditingCategory] = useState(false);
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
@@ -238,6 +245,46 @@ const OwnerDashboard = () => {
 
   const [isEditing, setIsEditing] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+
+  const visibleOrders = () =>
+    orders
+      .filter((order) => {
+        const matchesStatus = orderStatusFilter === 'ALL' || order.status === orderStatusFilter;
+        const q = globalSearch.toLowerCase();
+        const matchesSearch = !q || order.id.toLowerCase().includes(q) || order.user?.name?.toLowerCase().includes(q);
+        return matchesStatus && matchesSearch;
+      })
+      .sort((a, b) => {
+        if (orderSort === 'newest') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        if (orderSort === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        if (orderSort === 'highest') return (b.total || 0) - (a.total || 0);
+        if (orderSort === 'lowest') return (a.total || 0) - (b.total || 0);
+        return 0;
+      });
+
+  /** The orders on screen (same filter and sort) as a spreadsheet, one row per order. */
+  const exportOrdersCsv = () => {
+    const list = visibleOrders();
+    if (!list.length) return toast.error('No orders to export');
+    const ist = (d?: string | null) => (d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '');
+    const rows: unknown[][] = [[
+      'Order ID', 'Invoice', 'Date', 'Status', 'Payment', 'Payment status', 'Customer', 'Phone', 'Email',
+      'City', 'State', 'Pincode', 'Items', 'Units', 'Subtotal', 'Discount', 'Coupon', 'Shipping', 'Total', 'Courier', 'AWB', 'Delivered',
+    ]];
+    for (const o of list) {
+      const items = (o.items || []) as any[];
+      rows.push([
+        o.id, o.invoiceNumber || '', ist(o.createdAt), o.status, o.paymentMethod, o.paymentStatus,
+        o.address?.name || o.user?.name || '', o.address?.phone || o.user?.phone || '', o.user?.email || '',
+        o.address?.city || '', o.address?.state || '', o.address?.pincode || '',
+        items.map((i) => `${i.product?.name || 'Item'}${i.variantLabel ? ` (${i.variantLabel})` : ''} x${i.qty}`).join('; '),
+        items.reduce((n, i) => n + (i.qty || 0), 0),
+        o.subtotal, o.discount || 0, o.couponCode || '', o.shipping || 0, o.total, o.courierName || '', o.awbCode || '', ist(o.deliveredAt),
+      ]);
+    }
+    saveFile(toCsv(rows), `apz-orders-${orderStatusFilter.toLowerCase()}-${istDate()}.csv`);
+    toast.success(`${list.length} orders exported`);
+  };
 
   const handleEditClick = (product: any) => {
     setEditId(product.id);
@@ -536,9 +583,10 @@ const OwnerDashboard = () => {
                   </div>
                 </div>
                 <CartRecoveryCard />
+                {can('catalog') && <div className="mt-6"><ExpiryWatchCard hideWhenClear refreshKey={catalogVersion} onEdit={() => setActiveTab('products')} editLabel="Open" /></div>}
               </motion.div>
             )}
-            {activeTab === 'products' && (<motion.div key="products" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl"><div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 sm:mb-8"><div><h3 className="text-xl sm:text-2xl font-black italic uppercase tracking-tighter">Inventory Management</h3><div className="flex items-center gap-2 mt-1">{selectedCategoryFilter ? (<div className="flex items-center gap-2 bg-brand-accent/10 border border-brand-accent/20 px-2 py-1 rounded-full"><span className="text-[8px] font-black uppercase text-brand-accent">Filtering: {categories.find(c => c.id === selectedCategoryFilter)?.name}</span><button onClick={() => setSelectedCategoryFilter(null)} className="hover:text-brand-accent text-brand-text-muted transition-colors"><FiX className="w-2.5 h-2.5" /></button></div>) : (<p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest">Total {products.length} Products Found</p>)}</div></div><button onClick={() => { setIsEditing(false); setEditId(null); setIsAddProductModalOpen(true); }} className="w-full sm:w-auto flex-shrink-0 whitespace-nowrap bg-brand-accent text-brand-background px-6 py-3 rounded-brand-xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all shadow-brand-lg shadow-brand-accent/20"><FiPlus className="inline mr-2 w-4 h-4" /> Add Product</button></div>
+            {activeTab === 'products' && (<motion.div key="products" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl"><div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 sm:mb-8"><div><h3 className="text-xl sm:text-2xl font-black italic uppercase tracking-tighter">Inventory Management</h3><div className="flex items-center gap-2 mt-1">{selectedCategoryFilter ? (<div className="flex items-center gap-2 bg-brand-accent/10 border border-brand-accent/20 px-2 py-1 rounded-full"><span className="text-[8px] font-black uppercase text-brand-accent">Filtering: {categories.find(c => c.id === selectedCategoryFilter)?.name}</span><button onClick={() => setSelectedCategoryFilter(null)} className="hover:text-brand-accent text-brand-text-muted transition-colors"><FiX className="w-2.5 h-2.5" /></button></div>) : (<p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest">Total {products.length} Products Found</p>)}</div></div><div className="flex flex-wrap gap-2 w-full sm:w-auto"><button onClick={() => downloadCatalogCsv(false)} className="flex-1 sm:flex-none whitespace-nowrap border border-brand-border px-4 py-3 rounded-brand-xl text-[10px] font-black uppercase tracking-[0.2em] hover:border-brand-accent hover:text-brand-accent transition-all"><FiDownload className="inline mr-2 w-4 h-4" /> Export CSV</button><button onClick={() => setIsBulkOpen(true)} className="flex-1 sm:flex-none whitespace-nowrap border border-brand-accent/40 text-brand-accent px-4 py-3 rounded-brand-xl text-[10px] font-black uppercase tracking-[0.2em] hover:bg-brand-accent/10 transition-all"><FiUpload className="inline mr-2 w-4 h-4" /> Bulk upload</button><button onClick={() => { setIsEditing(false); setEditId(null); setIsAddProductModalOpen(true); }} className="w-full sm:w-auto flex-shrink-0 whitespace-nowrap bg-brand-accent text-brand-background px-6 py-3 rounded-brand-xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all shadow-brand-lg shadow-brand-accent/20"><FiPlus className="inline mr-2 w-4 h-4" /> Add Product</button></div></div><ExpiryWatchCard hideWhenClear refreshKey={catalogVersion} onEdit={(id) => { const p = products.find((x) => x.id === id); if (p) handleEditClick(p); }} />
               {/* Phones: stacked cards */}
               <div className="md:hidden space-y-3">{products.filter(p => !selectedCategoryFilter || p.categoryId === selectedCategoryFilter).map((product) => { const activeVariants = product.variants?.filter((v: any) => v.isActive).length || 0; return (
                 <div key={product.id} className="flex items-start gap-3 p-3 bg-brand-background/50 border border-brand-border rounded-brand-2xl">
@@ -644,13 +692,7 @@ const OwnerDashboard = () => {
                   <div>
                     <h3 className="text-xl sm:text-2xl font-black italic uppercase tracking-tighter">Sales Ledger</h3>
                     <p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest mt-1">
-                      {orders.filter(o => {
-                        const matchesStatus = orderStatusFilter === 'ALL' || o.status === orderStatusFilter;
-                        const matchesSearch = !globalSearch || 
-                          o.id.toLowerCase().includes(globalSearch.toLowerCase()) || 
-                          o.user?.name?.toLowerCase().includes(globalSearch.toLowerCase());
-                        return matchesStatus && matchesSearch;
-                      }).length} Operations Filtered
+                      {visibleOrders().length} Operations Filtered
                     </p>
                   </div>
                   
@@ -671,6 +713,12 @@ const OwnerDashboard = () => {
                       className="flex items-center gap-2 bg-brand-accent/10 border border-brand-accent/20 rounded-brand-xl px-4 py-2 text-[10px] font-black uppercase tracking-widest text-brand-accent hover:bg-brand-accent hover:text-brand-background transition-all"
                     >
                       <FiRefreshCw className="w-3 h-3" /> Sync Ledger
+                    </button>
+                    <button
+                      onClick={exportOrdersCsv}
+                      className="flex items-center gap-2 bg-brand-background/50 border border-brand-border rounded-brand-xl px-4 py-2 text-[10px] font-black uppercase tracking-widest text-brand-text-primary hover:border-brand-accent hover:text-brand-accent transition-all"
+                    >
+                      <FiDownload className="w-3 h-3" /> Export CSV
                     </button>
                     <div className="flex items-center gap-2 bg-brand-background/50 border border-brand-border rounded-brand-xl px-3 py-2">
                       <FiFilter className="text-brand-accent w-3 h-3" />
@@ -708,21 +756,7 @@ const OwnerDashboard = () => {
                 </div>
 
                 <div className="space-y-4">
-                  {orders
-                    .filter(order => {
-                      const matchesStatus = orderStatusFilter === 'ALL' || order.status === orderStatusFilter;
-                      const matchesSearch = !globalSearch || 
-                        order.id.toLowerCase().includes(globalSearch.toLowerCase()) || 
-                        order.user?.name?.toLowerCase().includes(globalSearch.toLowerCase());
-                      return matchesStatus && matchesSearch;
-                    })
-                    .sort((a, b) => {
-                      if (orderSort === 'newest') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-                      if (orderSort === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-                      if (orderSort === 'highest') return (b.total || 0) - (a.total || 0);
-                      if (orderSort === 'lowest') return (a.total || 0) - (b.total || 0);
-                      return 0;
-                    })
+                  {visibleOrders()
                     .map((order) => (
                     <div key={order.id} className="bg-brand-background/50 border border-brand-border rounded-brand-2xl p-4 sm:p-6 hover:border-brand-accent/30 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6 group">
                       <div className="flex items-center gap-4 sm:gap-6 min-w-0">
@@ -902,7 +936,12 @@ const OwnerDashboard = () => {
         categories={categories}
         brands={brands}
         onClose={() => { setIsAddProductModalOpen(false); setIsEditing(false); setEditId(null); }}
-        onSaved={() => { fetchProducts(); fetchBrands(); }}
+        onSaved={() => { fetchProducts(); fetchBrands(); setCatalogVersion((v) => v + 1); }}
+      />
+      <BulkUploadModal
+        open={isBulkOpen}
+        onClose={() => setIsBulkOpen(false)}
+        onDone={() => { fetchProducts(); fetchBrands(); fetchCategories(); setCatalogVersion((v) => v + 1); }}
       />
 
       <AnimatePresence>{isAddCategoryModalOpen && (<div className="fixed inset-0 z-[100] flex items-center justify-center p-4"><motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => { setIsAddCategoryModalOpen(false); setIsEditingCategory(false); setEditingCategoryId(null); setNewCategory({ name: '', description: '', image: '', parentId: '' }); }} className="absolute inset-0 bg-brand-background/80 backdrop-blur-md" /><motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative w-full max-w-lg max-h-[90vh] flex flex-col bg-brand-surface-alt border border-brand-border rounded-brand-3xl shadow-brand-2xl overflow-hidden"><div className="flex-shrink-0 p-5 sm:p-8 border-b border-brand-border bg-brand-background/50 flex items-center justify-between gap-4"><div className="min-w-0"><h3 className="text-lg sm:text-xl font-black italic uppercase tracking-tighter">{isEditingCategory ? 'Taxonomy Modification' : 'Taxonomy Initialization'}</h3><p className="text-[9px] text-brand-text-muted font-black uppercase tracking-widest mt-1">{isEditingCategory ? 'Updating Classification Node' : 'Establishing New Classification Node'}</p></div><button onClick={() => { setIsAddCategoryModalOpen(false); setIsEditingCategory(false); setEditingCategoryId(null); setNewCategory({ name: '', description: '', image: '', parentId: '' }); }} className="flex-shrink-0 p-2 -m-2 text-brand-text-muted hover:text-brand-error transition-all"><FiX className="w-5 h-5" /></button></div><form onSubmit={handleCreateCategory} className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-8 space-y-6"><div className="space-y-2"><label className="text-[10px] font-black uppercase tracking-widest text-brand-text-muted flex items-center gap-2"><FiType className="text-brand-accent" /> Category Name</label><input required type="text" placeholder="e.g. PERFORMANCE GEAR" className="w-full bg-brand-background border border-brand-border rounded-brand-xl px-4 py-3 text-xs font-bold focus:border-brand-accent outline-none transition-all" value={newCategory.name} onChange={(e) => setNewCategory({...newCategory, name: e.target.value})} /></div><div className="space-y-2"><label className="text-[10px] font-black uppercase tracking-widest text-brand-text-muted flex items-center gap-2"><FiLayers className="text-brand-accent" /> Parent Category</label><select className="w-full bg-brand-background border border-brand-border rounded-brand-xl px-4 py-3 text-xs font-bold focus:border-brand-accent outline-none transition-all" value={newCategory.parentId} onChange={(e) => setNewCategory({...newCategory, parentId: e.target.value})}><option value="">None (top-level, e.g. Footwear)</option>{categories.filter((c: any) => !c.parentId && c.id !== editingCategoryId).map((c: any) => (<option key={c.id} value={c.id}>{c.name}</option>))}</select><p className="text-[9px] text-brand-text-muted font-bold">Sub-category example: Footwear → Sports Shoes</p></div><div className="space-y-4"><label className="text-[10px] font-black uppercase tracking-widest text-brand-text-muted flex items-center gap-2"><FiImage className="text-brand-accent" /> Category Visual Identifier</label><div className="flex gap-2 p-1 bg-brand-background border border-brand-border rounded-brand-xl"><button type="button" onClick={() => setImageMethod('url')} className={`flex-1 py-2 rounded-brand-lg text-[10px] font-black uppercase tracking-widest transition-all ${imageMethod === 'url' ? 'bg-brand-accent text-brand-background' : 'text-brand-text-muted'}`}>URL</button><button type="button" onClick={() => setImageMethod('upload')} className={`flex-1 py-2 rounded-brand-lg text-[10px] font-black uppercase tracking-widest transition-all ${imageMethod === 'upload' ? 'bg-brand-accent text-brand-background' : 'text-brand-text-muted'}`}>UPLOAD</button></div>{imageMethod === 'url' ? (<input type="url" placeholder="https://..." className="w-full bg-brand-background border border-brand-border rounded-brand-xl px-4 py-3 text-xs font-bold focus:border-brand-accent outline-none transition-all" value={newCategory.image} onChange={(e) => setNewCategory({...newCategory, image: e.target.value})} />) : (<div className="flex items-center gap-4"><input type="file" accept="image/*" className="hidden" ref={fileInputRef} onChange={(e) => handleFileUpload(e, 'category')} /><button type="button" onClick={() => fileInputRef.current?.click()} className="w-full border-2 border-dashed border-brand-border rounded-brand-xl py-6 flex flex-col items-center justify-center text-brand-text-muted hover:border-brand-accent transition-all">{newCategory.image ? (<img src={newCategory.image} className="w-12 h-12 object-cover rounded-brand-lg mb-2" />) : (<FiUpload className="w-6 h-6 mb-2" />)}<span className="text-[8px] font-black uppercase tracking-widest">Select Image</span></button></div>)}</div><div className="space-y-2"><label className="text-[10px] font-black uppercase tracking-widest text-brand-text-muted flex items-center gap-2"><FiBookOpen className="text-brand-accent" /> Brief Protocol</label><textarea rows={3} placeholder="Describe..." className="w-full bg-brand-background border border-brand-border rounded-brand-xl px-4 py-3 text-xs font-bold focus:border-brand-accent outline-none transition-all resize-none" value={newCategory.description} onChange={(e) => setNewCategory({...newCategory, description: e.target.value})} /></div><button type="submit" className="w-full bg-brand-accent text-brand-background py-4 rounded-brand-2xl text-[10px] font-black uppercase tracking-[0.3em] hover:scale-[1.02] active:scale-[0.98] transition-all shadow-brand-lg shadow-brand-accent/20">{isEditingCategory ? 'Update Node' : 'Establish Node'}</button></form></motion.div></div>)}</AnimatePresence>

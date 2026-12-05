@@ -10,14 +10,9 @@ import { productService } from '../services/product.service.js';
 import { productInputSchema, parseVariantsFromBody, saveVariants } from '../services/variant.service.js';
 import { stripProductCost } from '../utils/sanitize.js';
 import { seesCosts } from '../middlewares/ownerAuth.middleware.js';
-
-const toSlug = (name: string) =>
-  String(name).trim().toLowerCase().replace(/&/g, ' and ').replace(/\s+/g, '-').replace(/[^\w-]+/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
-
-const uniqueSlug = async (base: string, exists: (slug: string) => Promise<boolean>) => {
-  const slug = toSlug(base) || 'item';
-  return (await exists(slug)) ? `${slug}-${Date.now().toString(36)}` : slug;
-};
+import { uniqueSlug } from '../utils/slug.js';
+import { expiryReport } from '../services/expiry.service.js';
+import { importCatalog, exportCatalogCsv, templateCsv } from '../services/catalogImport.service.js';
 
 const parseProductBody = (body: any) => {
   const parsed = productInputSchema.safeParse(body);
@@ -344,3 +339,35 @@ export const reassignProducts = asyncHandler(async (req: Request, res: Response)
   );
 });
 
+
+/* ------------------------- expiry watch + bulk CSV ------------------------- */
+
+/** GET /products/expiry-report (catalog): stock hidden for expiry and stock expiring soon. */
+export const getExpiryReport = asyncHandler(async (_req: Request, res: Response) => {
+  res.json(new ApiResponse(200, await expiryReport()));
+});
+
+/** GET /products/export.csv (catalog): the whole catalog, or ?template=1 for an example file. */
+export const exportProductsCsv = asyncHandler(async (req: Request, res: Response) => {
+  const template = req.query.template === '1';
+  const csv = template ? templateCsv(seesCosts(req)) : await exportCatalogCsv(seesCosts(req));
+  const day = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+  res
+    .set('Content-Type', 'text/csv; charset=utf-8')
+    .set('Content-Disposition', `attachment; filename="${template ? 'apz-products-template' : `apz-products-${day}`}.csv"`)
+    .set('Cache-Control', 'no-store')
+    .send(csv);
+});
+
+/** POST /products/import?dryRun=true|false (catalog), body { csv }. A dry run saves nothing. */
+export const importProductsCsv = asyncHandler(async (req: Request, res: Response) => {
+  const csv = req.body?.csv;
+  if (typeof csv !== 'string' || !csv.trim()) throw new ApiError(400, 'Choose a CSV file to upload');
+  if (csv.length > 5_000_000) throw new ApiError(400, 'The file is too large (5 MB max). Split it into smaller files.');
+  const dryRun = req.query.dryRun !== 'false';
+  const result = await importCatalog(csv, { dryRun, canSeeCosts: seesCosts(req) });
+  // The activity log records real imports as a summary (not the whole file); previews aren't changes.
+  if (dryRun || !result.applied) res.locals.skipAudit = true;
+  else res.locals.auditDetails = { summary: result.summary, rows: result.rows.length };
+  res.json(new ApiResponse(200, result, result.errors.length ? 'Fix the problems and upload again' : dryRun ? 'Preview ready' : 'Catalog updated'));
+});

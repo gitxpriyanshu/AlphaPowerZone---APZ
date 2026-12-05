@@ -118,6 +118,12 @@ model ProductVariant {
   images         String[]
   isActive       Boolean     @default(true)
   position       Int         @default(0)
+  /// Best-before date of the stock on hand (supplements); null for items that don't expire
+  expiryDate     DateTime?   @db.Date
+  /// Batch / lot number printed on the pack
+  batchNo        String?
+  /// Hidden automatically because the stock is too close to expiry; cleared when a new expiry is saved
+  expiryHidden   Boolean     @default(false)
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
   product        Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -126,6 +132,7 @@ model ProductVariant {
 
   @@unique([productId, optionKey])
   @@index([productId])
+  @@index([expiryDate])
 }
 
 model Brand {

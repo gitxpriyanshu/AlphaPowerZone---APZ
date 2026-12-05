@@ -48,13 +48,13 @@ export const auditAdminChanges = (req: Request, res: Response, next: NextFunctio
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
   res.on('finish', () => {
     const admin = req.owner;
-    if (!admin?.id || res.statusCode >= 400) return;
+    if (!admin?.id || res.statusCode >= 400 || res.locals.skipAudit) return;
     // e.g. "PUT /products/:id" (ids in the URL are replaced so the same action groups together)
     const raw = req.originalUrl.split('?')[0].replace(/^\/api\/v\d+/, '');
     const ids = raw.match(/\b(c[a-z0-9]{20,30})\b/g) || [];
     const path = raw.replace(/\bc[a-z0-9]{20,30}\b/g, ':id');
-    let details: unknown;
-    try {
+    let details: unknown = res.locals.auditDetails;
+    if (details === undefined) try {
       details = JSON.parse(JSON.stringify(scrub(req.body ?? {})).slice(0, 4000));
     } catch {
       details = { note: 'body too large to log' };

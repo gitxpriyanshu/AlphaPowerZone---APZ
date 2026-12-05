@@ -28,6 +28,11 @@ export interface ProductVariant {
   images: string[];
   isActive?: boolean;
   position?: number;
+  /** Best-before date of the stock on hand (ISO date), supplements only */
+  expiryDate?: string | null;
+  batchNo?: string | null;
+  /** Owner only: hidden automatically because the stock is close to expiry */
+  expiryHidden?: boolean;
 }
 
 export interface CategoryRef {

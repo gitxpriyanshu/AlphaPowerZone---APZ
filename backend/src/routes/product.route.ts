@@ -15,6 +15,10 @@ router.get('/brands', optionalOwner, publicCache, productController.getBrands);
 router.post('/brands', ...adminWith('catalog'), productController.createBrand);
 router.put('/brands/:id', ...adminWith('catalog'), productController.updateBrand);
 router.delete('/brands/:id', ...adminWith('catalog'), productController.deleteBrand);
+// Expiry watch and bulk CSV (static paths must come before /:slug).
+router.get('/expiry-report', ...adminWith('catalog'), productController.getExpiryReport);
+router.get('/export.csv', ...adminWith('catalog'), productController.exportProductsCsv);
+router.post('/import', ...adminWith('catalog'), productController.importProductsCsv);
 router.get('/:slug', optionalOwner, publicCache, productController.getProductBySlug);
 router.post('/', ...adminWith('catalog'), productController.createProduct);
 router.put('/reassign-products', ...adminWith('catalog'), productController.reassignProducts);

@@ -12,11 +12,9 @@ export const ROUTES = {
   TRACKER: '/tracker',
   LOGIN: '/login',
   REGISTER: '/register',
-  ADMIN: {
-    DASHBOARD: '/admin',
-    PRODUCTS: '/admin/products',
-    ORDERS: '/admin/orders',
-    USERS: '/admin/users',
+  OWNER: {
+    LOGIN: '/owner/login',
+    DASHBOARD: '/owner/dashboard',
   },
 };
 

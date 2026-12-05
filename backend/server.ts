@@ -5,6 +5,7 @@ import prisma from './src/config/database.js';
 import { initMonitoring, flushMonitoring, reportError } from './src/config/monitoring.js';
 import { getRedis, closeRedis } from './src/config/redis.js';
 import { startCartReminderJob, stopCartReminderJob } from './src/services/cartReminder.service.js';
+import { startExpiryJob, stopExpiryJob } from './src/services/expiry.service.js';
 
 await initMonitoring();
 getRedis(); // connect early (optional; the app works without it)
@@ -30,6 +31,7 @@ const startServer = async () => {
       server = app.listen(PORT, () => {
         console.log(`🚀 Server running in ${env.NODE_ENV} mode on port ${PORT}`);
         startCartReminderJob();
+        startExpiryJob();
       });
       // Render's proxy keeps connections open for up to 60 s; stay open a little longer than that
       // so it never sends a request on a socket we just closed (random 502s).
@@ -64,6 +66,7 @@ const shutdown = async (signal: string, code = 0) => {
   shuttingDown = true;
   console.log(`${signal} received: shutting down gracefully...`);
   stopCartReminderJob();
+  stopExpiryJob();
 
   // Hard stop if something hangs (Render waits about 30 s before killing the process).
   setTimeout(() => {
