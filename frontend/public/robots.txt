@@ -10,6 +10,7 @@ Disallow: /orders/
 Disallow: /cod-confirm/
 Disallow: /login
 Disallow: /register
+Disallow: /unsubscribe
 Disallow: /*?*search=
 
 # If you move to your own domain, change this line to https://<your-domain>/sitemap.xml

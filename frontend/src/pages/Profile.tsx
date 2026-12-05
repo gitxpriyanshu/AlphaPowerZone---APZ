@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
 import { 
   User, ShoppingBag, MapPin, Activity, 
-  ShieldCheck, LogOut, ChevronRight, Edit3, 
+  ShieldCheck, LogOut, ChevronRight, Edit3, Bell, 
   Plus, Trash2, CheckCircle2, Package, Calendar
 } from 'lucide-react';
 import { useAuthStore } from '@store/authStore';
@@ -15,6 +15,8 @@ import Button from '@components/ui/Button';
 import Input from '@components/ui/Input';
 import Badge from '@components/ui/Badge';
 import { useSearchParams } from 'react-router-dom';
+import SavedPlans from '@components/profile/SavedPlans';
+import MessagePreferences from '@components/profile/MessagePreferences';
 const Profile: React.FC = () => {
   const { user, setUser, logout } = useAuthStore();
   const { addToast } = useUIStore();
@@ -90,7 +92,8 @@ const Profile: React.FC = () => {
     { id: 'profile', label: 'My Profile', icon: <User size={18} /> },
     { id: 'orders', label: 'Order History', icon: <ShoppingBag size={18} /> },
     { id: 'addresses', label: 'Addresses', icon: <MapPin size={18} /> },
-    { id: 'fitness', label: 'Fitness Profile', icon: <Activity size={18} /> },
+    { id: 'fitness', label: 'Fitness Plans', icon: <Activity size={18} /> },
+    { id: 'messages', label: 'Messages', icon: <Bell size={18} /> },
     { id: 'security', label: 'Security', icon: <ShieldCheck size={18} /> },
   ];
 
@@ -361,6 +364,17 @@ const Profile: React.FC = () => {
                     </div>
                   ))}
                 </div>
+              </motion.div>
+            )}
+            {activeTab === 'fitness' && (
+              <motion.div key="fitness" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
+                <SavedPlans />
+              </motion.div>
+            )}
+
+            {activeTab === 'messages' && (
+              <motion.div key="messages" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
+                <MessagePreferences />
               </motion.div>
             )}
           </AnimatePresence>

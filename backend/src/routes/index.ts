@@ -16,6 +16,7 @@ import uploadRoutes from './upload.route.js';
 import logisticsRoutes from './logistics.route.js';
 import couponRoutes from './coupon.route.js';
 import returnRoutes from './return.route.js';
+import cartRoutes from './cart.route.js';
 import seoRoutes from './seo.route.js';
 import { sitemap } from '../controllers/seo.controller.js';
 
@@ -41,6 +42,7 @@ router.use('/uploads', uploadRoutes);
 router.use('/logistics', logisticsRoutes);
 router.use('/coupons', couponRoutes);
 router.use('/returns', returnRoutes);
+router.use('/cart', cartRoutes);
 
 router.use('/seo', seoRoutes);
 router.get('/sitemap.xml', sitemap);

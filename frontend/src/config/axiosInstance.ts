@@ -1,5 +1,13 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosResponse, AxiosError } from 'axios';
 import toast from 'react-hot-toast';
+import { useAuthStore } from '../store/authStore';
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** Background request: don't show an error toast if it fails. */
+    silent?: boolean;
+  }
+}
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
@@ -52,7 +60,11 @@ axiosInstance.interceptors.response.use(
     const status = error.response ? error.response.status : null;
     const sentToken = !!(error.config?.headers as any)?.Authorization;
 
-    if (status === 401 && sentToken) {
+    if (status === 401 && sentToken && error.config?.silent && !isOwnerArea()) {
+      // Background request (e.g. cart sync) with an expired login: sign out quietly instead of
+      // pulling the shopper away from the page they are on.
+      useAuthStore.getState().logout();
+    } else if (status === 401 && sentToken) {
       if (isOwnerArea()) {
         clearOwnerSession();
         if (window.location.pathname !== '/owner/login') {
@@ -67,7 +79,7 @@ axiosInstance.interceptors.response.use(
           window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
         }
       }
-    } else {
+    } else if (!error.config?.silent) {
       const errorMessage =
         (error.response?.data as any)?.message ||
         (error.code === 'ECONNABORTED' ? 'Request timed out. Please try again.' : 'Something went wrong. Please try again.');

@@ -3,6 +3,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
 import axios from 'axios';
+import { savePlan, listPlans, getPlan, deletePlan, productsForSupplements } from '../services/fitnessPlan.service.js';
 
 /**
  * @desc    Analyze fitness profile via Python AI Service
@@ -60,9 +61,27 @@ export const analyzeFitness = asyncHandler(async (req: Request, res: Response) =
       throw new ApiError(500, 'Failed to get response from AI Service');
     }
 
+    // Save the plan to the customer's account and attach matching in-stock products.
+    // Saving is best-effort: a database hiccup must not lose the plan the customer just waited for.
+    const data = response.data || {};
+    let saved: { id: string; createdAt: Date } | null = null;
+    let products = {};
+    if (data.metrics && data.plan) {
+      try {
+        saved = await savePlan(req.user!.id!, profileData || {}, data);
+      } catch (e: any) {
+        console.error('[Fitness] Could not save plan:', e?.message);
+      }
+      try {
+        products = await productsForSupplements(data.plan.supplements || [], String(profileData?.diet_type || ''));
+      } catch (e: any) {
+        console.error('[Fitness] Could not match products:', e?.message);
+      }
+    }
+
     return res
       .status(200)
-      .json(new ApiResponse(200, response.data, 'Elite Blueprint generated successfully'));
+      .json(new ApiResponse(200, { ...data, planId: saved?.id ?? null, createdAt: saved?.createdAt ?? new Date(), products }, 'Elite Blueprint generated successfully'));
 
   } catch (error: any) {
     console.error('AI Service Error:', error.response?.data || error.message);
@@ -82,13 +101,18 @@ export const analyzeFitness = asyncHandler(async (req: Request, res: Response) =
   }
 });
 
-/**
- * @desc    Save generated plan
- * @route   POST /api/v1/fitness/save-plan
- * @access  Private
- */
-export const saveFitnessPlan = asyncHandler(async (req: Request, res: Response) => {
-  return res
-    .status(200)
-    .json(new ApiResponse(200, {}, 'Fitness plan saved successfully'));
+/** GET /fitness/plans — the customer's saved plans, newest first (summary only). */
+export const getMyPlans = asyncHandler(async (req: Request, res: Response) => {
+  return res.json(new ApiResponse(200, await listPlans(req.user!.id!), 'ok'));
+});
+
+/** GET /fitness/plans/:id (or /fitness/plans/latest) — full plan with current matching products. */
+export const getMyPlan = asyncHandler(async (req: Request, res: Response) => {
+  return res.json(new ApiResponse(200, await getPlan(req.user!.id!, String(req.params.id)), 'ok'));
+});
+
+/** DELETE /fitness/plans/:id */
+export const deleteMyPlan = asyncHandler(async (req: Request, res: Response) => {
+  await deletePlan(req.user!.id!, String(req.params.id));
+  return res.json(new ApiResponse(200, {}, 'Plan deleted'));
 });

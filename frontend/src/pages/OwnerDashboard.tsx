@@ -55,6 +55,7 @@ import CouponManager from '../components/admin/CouponManager';
 import ReturnsManager from '../components/admin/ReturnsManager';
 import StaffManager from '../components/admin/StaffManager';
 import ActivityLog from '../components/admin/ActivityLog';
+import CartRecoveryCard from '../components/admin/CartRecoveryCard';
 import ChangePasswordModal from '../components/admin/ChangePasswordModal';
 import { useOwnerStore, type Permission } from '../store/ownerStore';
 import type { Brand } from '../types/product';
@@ -534,6 +535,7 @@ const OwnerDashboard = () => {
                     ))}
                   </div>
                 </div>
+                <CartRecoveryCard />
               </motion.div>
             )}
             {activeTab === 'products' && (<motion.div key="products" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl"><div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 sm:mb-8"><div><h3 className="text-xl sm:text-2xl font-black italic uppercase tracking-tighter">Inventory Management</h3><div className="flex items-center gap-2 mt-1">{selectedCategoryFilter ? (<div className="flex items-center gap-2 bg-brand-accent/10 border border-brand-accent/20 px-2 py-1 rounded-full"><span className="text-[8px] font-black uppercase text-brand-accent">Filtering: {categories.find(c => c.id === selectedCategoryFilter)?.name}</span><button onClick={() => setSelectedCategoryFilter(null)} className="hover:text-brand-accent text-brand-text-muted transition-colors"><FiX className="w-2.5 h-2.5" /></button></div>) : (<p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest">Total {products.length} Products Found</p>)}</div></div><button onClick={() => { setIsEditing(false); setEditId(null); setIsAddProductModalOpen(true); }} className="w-full sm:w-auto flex-shrink-0 whitespace-nowrap bg-brand-accent text-brand-background px-6 py-3 rounded-brand-xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all shadow-brand-lg shadow-brand-accent/20"><FiPlus className="inline mr-2 w-4 h-4" /> Add Product</button></div>

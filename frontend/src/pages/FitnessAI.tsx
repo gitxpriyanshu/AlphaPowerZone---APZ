@@ -19,11 +19,12 @@ import Badge from '@components/ui/Badge';
 import { useAuthStore } from '@store/authStore';
 import { generateFitnessReport, FitnessReportData } from '@utils/generateFitnessReport';
 import toast from 'react-hot-toast';
+import PlanProductPicks from '@components/fitness/PlanProductPicks';
 
 const FitnessAI: React.FC = () => {
   const { 
     step, setStep, formData, updateFormData, nextStep, prevStep, 
-    isLoading, loadingMessage, results, runAnalysis, reset 
+    isLoading, loadingMessage, results, runAnalysis, reset, savedPlans, loadPlan
   } = useFitnessAnalysis();
 
   const [activeDay, setActiveDay] = useState('Monday');
@@ -561,9 +562,11 @@ const FitnessAI: React.FC = () => {
               <Button variant="outline" size="sm" onClick={reset}>
                 <RefreshCw className="mr-2" size={16} /> Recalculate
               </Button>
-              <Button size="sm">
-                <Save className="mr-2" size={16} /> Save Plan
-              </Button>
+              {results.planId && (
+                <Button size="sm" onClick={() => navigate('/profile?tab=fitness')}>
+                  <Save className="mr-2" size={16} /> Saved · My plans
+                </Button>
+              )}
             </div>
           </div>
 
@@ -826,14 +829,10 @@ const FitnessAI: React.FC = () => {
                       <p className="text-xs font-bold uppercase">{supp.timing}</p>
                     </div>
                   </div>
-                  <Button
-                    fullWidth
-                    size="sm"
-                    variant="outline"
-                    onClick={() => navigate(`/shop?search=${encodeURIComponent(String(supp.name || '').split(/[(,]/)[0].trim())}`)}
-                  >
-                    Shop {String(supp.name || 'this').split(/[(,]/)[0].trim()}
-                  </Button>
+                  <PlanProductPicks
+                    products={results.products?.[supp.name] || []}
+                    fallbackSearch={String(supp.name || '').split(/[(,]/)[0].trim()}
+                  />
                 </div>
               ))}
             </div>
@@ -907,6 +906,22 @@ const FitnessAI: React.FC = () => {
                   </div>
                 </div>
               </div>
+
+              {savedPlans.length > 0 && step === 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-brand-xl border border-brand-accent/30 bg-brand-accent/5">
+                  <p className="text-xs text-brand-text-secondary">
+                    Your last plan:{' '}
+                    <b className="text-brand-text-primary">
+                      {String(savedPlans[0].goal).replace(/_/g, ' ')} ·{' '}
+                      {new Date(savedPlans[0].createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </b>
+                    {savedPlans.length > 1 ? ` (${savedPlans.length} saved)` : ''}
+                  </p>
+                  <Button size="sm" variant="outline" onClick={() => loadPlan(savedPlans[0].id)}>
+                    Open my plan
+                  </Button>
+                </div>
+              )}
 
               {/* Main Step Content */}
               <div className="premium-card p-10 min-h-[450px] flex flex-col">

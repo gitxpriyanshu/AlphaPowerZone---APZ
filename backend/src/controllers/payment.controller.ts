@@ -38,6 +38,7 @@ const assertDeliverable = async (pincode: string, cod: boolean, weightGrams: num
   }
 };
 import { notifyOrder } from '../services/notification.service.js';
+import { markCartRecovered } from '../services/cartReminder.service.js';
 
 /**
  * POST /payments/create-order — online (Razorpay) checkout.
@@ -176,6 +177,7 @@ export const createCODOrder = asyncHandler(async (req: Request, res: Response) =
   });
 
   notifyOrder(order.id, 'ORDER_CONFIRMED');
+  void markCartRecovered(userId, order.id);
 
   return res.status(201).json(new ApiResponse(201, { orderId: order.id }, 'COD Order placed successfully'));
 });

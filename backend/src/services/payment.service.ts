@@ -9,6 +9,7 @@ import { syncProductSummary, variantLabelOf } from './variant.service.js';
 import { assignInvoiceNumber } from './invoice.service.js';
 import { evaluateCoupon, allocateDiscount } from './coupon.service.js';
 import { notifyOrder } from './notification.service.js';
+import { markCartRecovered } from './cartReminder.service.js';
 
 /** Shipping rules (TODO: make these editable from the owner dashboard). */
 export const FREE_SHIPPING_THRESHOLD = 999;
@@ -231,7 +232,11 @@ export const finalizePaidOrder = async (orderId: string, razorpayPaymentId: stri
     return { order, alreadyPaid: false };
   });
 
-  if (!result.alreadyPaid) notifyOrder(orderId, 'ORDER_CONFIRMED');
+  if (!result.alreadyPaid) {
+    notifyOrder(orderId, 'ORDER_CONFIRMED');
+    // Online orders count as recovered carts only once paid.
+    void markCartRecovered(result.order.userId, orderId);
+  }
   return result;
 };
 

@@ -150,12 +150,22 @@ const sendWhatsApp = async (o: LoadedOrder, event: OrderEvent) => {
   }
 };
 
-const send = async (to: string, subject: string, html: string, attachments?: nodemailer.SendMailOptions['attachments']) => {
+const send = async (
+  to: string,
+  subject: string,
+  html: string,
+  attachments?: nodemailer.SendMailOptions['attachments'],
+  headers?: Record<string, string>
+) => {
   const t = getTransporter();
   if (!t) return 'SKIPPED' as const;
-  await t.sendMail({ from: env.MAIL_FROM, to, subject, html, replyTo: env.SELLER_SUPPORT_EMAIL || undefined, attachments });
+  await t.sendMail({ from: env.MAIL_FROM, to, subject, html, replyTo: env.SELLER_SUPPORT_EMAIL || undefined, attachments, headers });
   return 'SENT' as const;
 };
+
+/** Shared with other mailers (cart reminders): same look, same SMTP settings, same log table. */
+export { send as sendEmail, layout as emailLayout, esc as escapeHtml, rs as formatRupees, log as logNotification };
+export const isEmailConfigured = () => !!getTransporter();
 
 const handleEvent = async (orderId: string, event: OrderEvent) => {
   const order = await loadOrder(orderId);
