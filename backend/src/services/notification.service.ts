@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { renderInvoicePdf, isInvoiceable } from './invoice.service.js';
 import { isWhatsAppConfigured, sendWhatsAppTemplate } from './msg91.service.js';
 import { codConfirmLink } from './cod.service.js';
+import { amountDue, splitRefund } from '../utils/money.js';
 
 /**
  * Order emails. Sending never blocks or fails the request that triggered it: events are
@@ -66,7 +67,9 @@ ${o.comboDiscount > 0 ? `<tr><td>Combo savings</td><td align="right">-${rs(o.com
 ${o.discount - o.comboDiscount - o.pointsUsed > 0.004 ? `<tr><td>Coupon${o.couponCode ? ` (${esc(o.couponCode)})` : ''}</td><td align="right">-${rs(Math.round((o.discount - o.comboDiscount - o.pointsUsed) * 100) / 100)}</td></tr>` : ''}
 ${o.pointsUsed > 0 ? `<tr><td>Reward points</td><td align="right">-${rs(o.pointsUsed)}</td></tr>` : ''}
 <tr><td>Shipping</td><td align="right">${o.shipping ? rs(o.shipping) : 'Free'}</td></tr>
-<tr><td><b>Total</b></td><td align="right"><b>${rs(o.total)}</b></td></tr></table>`;
+<tr><td><b>Total</b></td><td align="right"><b>${rs(o.total)}</b></td></tr>
+${o.giftCardAmount > 0 ? `<tr><td>Gift card</td><td align="right">-${rs(o.giftCardAmount)}</td></tr>` : ''}
+${o.giftCardAmount > 0 && amountDue(o) > 0 ? `<tr><td><b>${o.paymentMethod === 'COD' && o.paymentStatus !== 'PAID' ? 'To pay on delivery' : 'Paid'}</b></td><td align="right"><b>${rs(amountDue(o))}</b></td></tr>` : ''}</table>`;
 
 const shortId = (o: LoadedOrder) => o.id.slice(-8).toUpperCase();
 const trackLink = (o: LoadedOrder) =>
@@ -77,7 +80,7 @@ const templates: Record<OrderEvent, (o: LoadedOrder) => { subject: string; html:
     subject: `Order #${shortId(o)} confirmed`,
     html: layout(
       `Thanks, ${o.user.name}! Your order is confirmed.`,
-      `<p>Order <b>#${shortId(o)}</b> · ${o.paymentMethod === 'COD' ? `Cash on Delivery: please keep ${rs(o.total)} ready.` : 'Paid online.'}</p>
+      `<p>Order <b>#${shortId(o)}</b> · ${o.paymentMethod === 'COD' ? `Cash on Delivery: please keep ${rs(amountDue(o))} ready.` : o.paymentMethod === 'GIFT_CARD' ? 'Paid with your gift card.' : 'Paid online.'}</p>
 ${
   o.paymentMethod === 'COD' && o.paymentStatus !== 'PAID' && siteUrl()
     ? `<p><a href="${esc(codConfirmLink(o.id))}" style="display:inline-block;background:#111;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Confirm my COD order</a><br><span style="color:#777;font-size:12px">We ship COD orders faster once you confirm.</span></p>`
@@ -120,7 +123,7 @@ const alreadySent = async (orderId: string, template: string, channel = 'email')
 const whatsappFor = (o: LoadedOrder, event: OrderEvent): { template?: string; vars: string[]; key: string } => {
   const first = o.address.name.split(' ')[0];
   const track = siteUrl() ? `${siteUrl()}/orders/${o.id}/tracking` : '';
-  const amount = rs(o.total);
+  const amount = rs(amountDue(o));
   switch (event) {
     case 'ORDER_CONFIRMED':
       return o.paymentMethod === 'COD' && o.paymentStatus !== 'PAID'
@@ -196,7 +199,7 @@ const handleEvent = async (orderId: string, event: OrderEvent) => {
   if (event === 'ORDER_CONFIRMED' && env.OWNER_NOTIFY_EMAIL && !(await alreadySent(orderId, 'OWNER_NEW_ORDER'))) {
     const html = layout(
       `New order #${shortId(order)} · ${rs(order.total)}`,
-      `<p>${esc(order.user.name)} (${esc(order.user.email)}) · ${order.paymentMethod === 'COD' ? 'COD' : 'Prepaid'}</p>${itemsTable(order)}
+      `<p>${esc(order.user.name)} (${esc(order.user.email)}) · ${order.paymentMethod === 'COD' ? 'COD' : order.paymentMethod === 'GIFT_CARD' ? 'Gift card' : 'Prepaid'}${order.giftCardAmount > 0 && order.paymentMethod !== 'GIFT_CARD' ? ` (gift card ${rs(order.giftCardAmount)})` : ''}</p>${itemsTable(order)}
 <p style="font-size:14px">${esc(order.address.name)}, ${esc(order.address.phone)}<br>${esc(order.address.line1)}, ${esc(order.address.city)}, ${esc(order.address.state)} - ${esc(order.address.pincode)}</p>`
     );
     try {
@@ -248,9 +251,14 @@ const returnEmail = (r: any, event: ReturnEvent): { subject: string; title: stri
     case 'RETURN_EXCHANGED':
       return { subject: `Your replacement for order ${ord} is on its way soon`, title: 'Replacement created', body: `<p>We received your items and created a replacement order. You'll get a shipping update soon.</p>` };
     case 'RETURN_REFUNDED': {
-      const amt = r.refundAmount ? rs(r.refundAmount) : 'Your refund';
       const how = r.order.paymentMethod === 'COD' ? `to your UPI ID ${esc(r.refundUpi || '')}` : 'to your original payment method (5–7 business days)';
-      return { subject: `Refund for order ${ord}`, title: 'Refund sent', body: `<p>${amt} has been refunded ${how}.</p>` };
+      if (!r.refundAmount) return { subject: `Refund for order ${ord}`, title: 'Refund sent', body: `<p>Your refund has been sent ${how}.</p>` };
+      const { giftPart, moneyPart } = splitRefund(r.refundAmount, r.order);
+      const lines = [
+        moneyPart > 0 ? `${rs(moneyPart)} has been refunded ${how}.` : '',
+        giftPart > 0 ? `${rs(giftPart)} is back on your gift card${r.order.giftCard ? ` ending ${esc(r.order.giftCard.last4)}` : ''}, ready to use again.` : '',
+      ].filter(Boolean);
+      return { subject: `Refund for order ${ord}`, title: 'Refund sent', body: lines.map((l) => `<p>${l}</p>`).join('') };
     }
   }
 };
@@ -262,7 +270,7 @@ export const notifyReturn = (returnId: string, event: ReturnEvent) => {
       const r = await prisma.returnRequest.findUnique({
         where: { id: returnId },
         include: {
-          order: { select: { paymentMethod: true, user: { select: { email: true } } } },
+          order: { select: { paymentMethod: true, total: true, giftCardAmount: true, giftCard: { select: { last4: true } }, user: { select: { email: true } } } },
           items: { include: { orderItem: { select: { variantLabel: true, product: { select: { name: true } } } } } },
         },
       });

@@ -8,14 +8,24 @@ const OrderRefundBox: React.FC<{ order: any; onChanged: () => void }> = ({ order
   const show = order.paymentStatus === 'PAID' && ['CANCELLED', 'RTO'].includes(order.status) && order.paymentMethod !== 'EXCHANGE';
   if (!show) return null;
   const online = order.paymentMethod === 'ONLINE' && order.razorpayPaymentId;
+  // A gift-card part is never refunded as money: it goes back on the card when the order is closed.
+  const gift = Number(order.giftCardAmount || 0);
+  const money = Math.max(0, Math.round((order.total - gift) * 100) / 100);
+  if (money <= 0) {
+    return (
+      <div className="p-4 border border-emerald-500/40 bg-emerald-500/5 rounded-brand-2xl">
+        <p className="text-[11px] font-black">Paid fully by gift card. Mark the order Cancelled to put ₹{gift} back on the card.</p>
+      </div>
+    );
+  }
 
   const refund = async () => {
     let body: any;
     if (online) {
-      if (!window.confirm(`Refund ₹${order.total} to the customer's original payment via Razorpay?`)) return;
+      if (!window.confirm(`Refund ₹${money} to the customer's original payment via Razorpay?`)) return;
       body = { method: 'RAZORPAY' };
     } else {
-      const reference = window.prompt(`Send ₹${order.total} to the customer by UPI/bank first, then enter the reference (UTR):`);
+      const reference = window.prompt(`Send ₹${money} to the customer by UPI/bank first, then enter the reference (UTR):`);
       if (!reference) return;
       body = { method: 'MANUAL', reference };
     }
@@ -33,7 +43,10 @@ const OrderRefundBox: React.FC<{ order: any; onChanged: () => void }> = ({ order
 
   return (
     <div className="p-4 border border-emerald-500/40 bg-emerald-500/5 rounded-brand-2xl flex flex-wrap items-center justify-between gap-3">
-      <p className="text-[11px] font-black">This order was paid but is {order.status.toLowerCase()}. Refund ₹{order.total}.</p>
+      <p className="text-[11px] font-black">
+        This order was paid but is {order.status.toLowerCase()}. Refund ₹{money}.
+        {gift > 0 && <span className="block font-medium text-brand-text-secondary mt-0.5">The ₹{gift} paid by gift card goes back on the card by itself.</span>}
+      </p>
       <button disabled={busy} onClick={refund} className="px-4 py-2 rounded-brand-xl bg-emerald-600 text-white text-[10px] font-black uppercase tracking-widest disabled:opacity-50">
         {busy ? 'Refunding…' : online ? 'Refund via Razorpay' : 'Record manual refund'}
       </button>

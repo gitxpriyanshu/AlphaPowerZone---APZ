@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
 import { 
   User, ShoppingBag, MapPin, Activity, 
-  ShieldCheck, LogOut, Edit3, Bell, Package, RotateCcw, Gift
+  ShieldCheck, LogOut, Edit3, Bell, Package, RotateCcw, Gift, CreditCard
 } from 'lucide-react';
 import { useAuthStore } from '@store/authStore';
 import { useUIStore } from '@store/uiStore';
@@ -21,6 +21,7 @@ import SavedPlans from '@components/profile/SavedPlans';
 import MessagePreferences from '@components/profile/MessagePreferences';
 import BuyAgain from '@components/profile/BuyAgain';
 import Rewards from '@components/profile/Rewards';
+import GiftCardsTab from '@components/profile/GiftCards';
 const Profile: React.FC = () => {
   const { user, setUser, logout } = useAuthStore();
   const { addToast } = useUIStore();
@@ -112,6 +113,7 @@ const Profile: React.FC = () => {
     { id: 'orders', label: 'Order History', icon: <ShoppingBag size={18} /> },
     { id: 'buy-again', label: 'Buy Again', icon: <RotateCcw size={18} /> },
     { id: 'rewards', label: 'Rewards', icon: <Gift size={18} /> },
+    { id: 'gift-cards', label: 'Gift Cards', icon: <CreditCard size={18} /> },
     { id: 'addresses', label: 'Addresses', icon: <MapPin size={18} /> },
     { id: 'fitness', label: 'Fitness Plans', icon: <Activity size={18} /> },
     { id: 'messages', label: 'Messages', icon: <Bell size={18} /> },
@@ -386,6 +388,12 @@ const Profile: React.FC = () => {
             {activeTab === 'rewards' && (
               <motion.div key="rewards" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
                 <Rewards />
+              </motion.div>
+            )}
+
+            {activeTab === 'gift-cards' && (
+              <motion.div key="gift-cards" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
+                <GiftCardsTab />
               </motion.div>
             )}
 

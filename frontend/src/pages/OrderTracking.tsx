@@ -230,10 +230,24 @@ const OrderTracking: React.FC = () => {
                   <span className="font-black italic uppercase">Total</span>
                   <span className="font-mono font-bold">{formatCurrency(order.total)}</span>
                 </div>
+                {order.giftCardAmount > 0 && (
+                  <>
+                    <div className="flex justify-between items-center text-sm text-emerald-600 font-bold">
+                      <span>Paid by gift card</span>
+                      <span className="font-mono">-{formatCurrency(order.giftCardAmount)}</span>
+                    </div>
+                    {order.total - order.giftCardAmount > 0.004 && (
+                      <div className="flex justify-between items-center text-sm font-bold">
+                        <span>{order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID' ? 'To pay on delivery' : 'Paid'}</span>
+                        <span className="font-mono">{formatCurrency(Math.round((order.total - order.giftCardAmount) * 100) / 100)}</span>
+                      </div>
+                    )}
+                  </>
+                )}
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-brand-text-muted uppercase tracking-widest text-[10px] font-bold">Method</span>
                   <div className="flex items-center gap-3">
-                    <span className="uppercase font-bold text-[10px]">{order.paymentMethod}</span>
+                    <span className="uppercase font-bold text-[10px]">{order.paymentMethod.replace('_', ' ')}</span>
                     {isAuthenticated && order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID' && order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (
                       <Button 
                         size="sm" 

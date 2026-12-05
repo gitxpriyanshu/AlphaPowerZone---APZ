@@ -4,6 +4,7 @@ import prisma from '../config/database.js';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { orderService } from './order.service.js';
+import { round2 } from '../utils/money.js';
 
 /**
  * Shiprocket courier integration (https://apidocs.shiprocket.in).
@@ -151,6 +152,8 @@ export const shipOrder = async (orderId: string, opts: ShipOptions = {}) => {
       tax: i.gstRate ?? 0,
       hsn: i.hsnCode ? Number(i.hsnCode) : undefined,
     }));
+    const collectCash = order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID';
+    const codGift = collectCash ? order.giftCardAmount || 0 : 0;
     const res = await call('post', '/orders/create/adhoc', {
       order_id: order.id,
       order_date: ymdIST(order.createdAt),
@@ -167,10 +170,11 @@ export const shipOrder = async (orderId: string, opts: ShipOptions = {}) => {
       billing_phone: a.phone,
       shipping_is_billing: true,
       order_items: items,
-      payment_method: order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID' ? 'COD' : 'Prepaid',
+      payment_method: collectCash ? 'COD' : 'Prepaid',
       shipping_charges: order.shipping,
-      total_discount: order.discount,
-      sub_total: Math.round((order.subtotal - order.discount) * 100) / 100,
+      // COD: the courier collects only what's left after the gift card (Shiprocket takes sub_total + shipping).
+      total_discount: codGift ? round2(order.discount + order.giftCardAmount) : order.discount,
+      sub_total: round2(order.subtotal - order.discount - codGift),
       length: pkg.length,
       breadth: pkg.breadth,
       height: pkg.height,

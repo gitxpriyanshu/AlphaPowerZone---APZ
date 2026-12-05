@@ -23,6 +23,7 @@ import sizeChartRoutes from './sizeChart.route.js';
 import questionRoutes from './question.route.js';
 import comboRoutes from './combo.route.js';
 import rewardsRoutes from './rewards.route.js';
+import giftCardRoutes from './giftCard.route.js';
 import { sitemap } from '../controllers/seo.controller.js';
 
 const router = Router();
@@ -53,6 +54,7 @@ router.use('/size-charts', sizeChartRoutes);
 router.use('/questions', questionRoutes);
 router.use('/combos', comboRoutes);
 router.use('/rewards', rewardsRoutes);
+router.use('/gift-cards', giftCardRoutes);
 
 router.use('/seo', seoRoutes);
 router.get('/sitemap.xml', sitemap);

@@ -42,12 +42,14 @@ export const checkoutSchema = z.object({
     couponCode: z.string().trim().max(40).optional().nullable(),
     /** Pay part of the order with reward points (as many as allowed). */
     usePoints: z.boolean().optional(),
+    /** Pay part (or all) of the order with a gift card. */
+    giftCardCode: z.string().trim().max(40).optional().nullable(),
   }),
 });
 
 /** Request body for /payments/quote: the cart and an optional coupon, no address needed. */
 export const quoteSchema = z.object({
-  body: checkoutSchema.shape.body.pick({ cartItems: true, couponCode: true, usePoints: true }),
+  body: checkoutSchema.shape.body.pick({ cartItems: true, couponCode: true, usePoints: true, giftCardCode: true }),
 });
 
 type CartInput = z.infer<typeof checkoutSchema>['body']['cartItems'];

@@ -203,7 +203,11 @@ export const renderInvoicePdf = async (orderId: string): Promise<{ buffer: Buffe
   doc.font('Helvetica').text(order.invoiceNumber!, 40, y + 13)
     .text(new Date(order.invoiceDate!).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }), 190, y + 13)
     .text(order.id.slice(-10).toUpperCase(), 330, y + 13)
-    .text(`${order.paymentMethod === 'COD' ? 'Cash on Delivery' : 'Prepaid (online)'}`, 460, y + 13);
+    .text(
+      `${order.paymentMethod === 'COD' ? 'Cash on Delivery' : order.paymentMethod === 'GIFT_CARD' ? 'Gift card' : order.paymentMethod === 'EXCHANGE' ? 'Exchange' : 'Prepaid (online)'}${order.giftCardAmount > 0 && order.paymentMethod !== 'GIFT_CARD' ? ' + gift card' : ''}`,
+      460,
+      y + 13
+    );
 
   y += 40;
   const a = order.address;
@@ -268,6 +272,11 @@ export const renderInvoicePdf = async (orderId: string): Promise<{ buffer: Buffe
     totalRow('IGST', money(totals.igst));
   }
   totalRow('Grand total (Rs.)', money(order.total), true);
+  if (order.giftCardAmount > 0) {
+    totalRow('Paid by gift card', money(order.giftCardAmount));
+    const rest = Math.round((order.total - order.giftCardAmount) * 100) / 100;
+    if (rest > 0) totalRow(order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID' ? 'To pay on delivery' : 'Paid', money(rest));
+  }
 
   y += 6;
   doc.font('Helvetica').fontSize(8.5).fillColor('black').text(amountInWords(order.total), 40, y, { width: W });

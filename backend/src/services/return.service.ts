@@ -4,6 +4,8 @@ import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { restoreStock, decrementStock } from './payment.service.js';
 import { creditReturnedPoints } from './rewards.service.js';
+import { creditGiftCard } from './giftCard.service.js';
+import { splitRefund } from '../utils/money.js';
 import { createRefund, settleOrderAfterRefund } from './refund.service.js';
 import { bookReturnPickup } from './shiprocket.service.js';
 import { notifyReturn } from './notification.service.js';
@@ -180,7 +182,7 @@ export const cancelMyReturn = async (userId: string, id: string) => {
 const ownerInclude = {
   order: {
     select: {
-      id: true, total: true, discount: true, paymentMethod: true, paymentStatus: true, razorpayPaymentId: true, deliveredAt: true,
+      id: true, total: true, discount: true, paymentMethod: true, paymentStatus: true, razorpayPaymentId: true, giftCardId: true, giftCardAmount: true, deliveredAt: true,
       address: true, user: { select: { name: true, email: true } },
     },
   },
@@ -309,7 +311,10 @@ export const refundReturn = async (id: string, input: { method: 'RAZORPAY' | 'MA
   if (r.type !== 'RETURN') throw new ApiError(400, 'Exchanges are not refunded');
   if (!['APPROVED', 'PICKUP_BOOKED', 'RECEIVED'].includes(r.status)) throw new ApiError(400, `Can't refund a ${r.status.toLowerCase()} request`);
   const amount = round2(input.amount ?? r.refundAmount ?? suggestedRefund(r));
-  await createRefund({ orderId: r.orderId, amount, method: input.method, reference: input.reference, returnRequestId: id, note: `Return ${id}` });
+  // Paid partly by gift card: that share goes back on the card, the rest as money.
+  const { giftPart, moneyPart } = splitRefund(amount, r.order);
+  if (moneyPart > 0) await createRefund({ orderId: r.orderId, amount: moneyPart, method: input.method, reference: input.reference, returnRequestId: id, note: `Return ${id}` });
+  if (giftPart > 0 && r.order.giftCardId) await creditGiftCard(r.order.giftCardId, giftPart, `return:${id}`, r.orderId, `Returned items, order #${r.orderId.slice(-8).toUpperCase()}`);
   await prisma.returnRequest.update({ where: { id }, data: { status: 'REFUNDED', refundAmount: amount } });
   await settleOrderAfterRefund(r.orderId);
   // Points spent on the returned lines come back as points (the money refund leaves them out).
