@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import SEO from '@components/layout/SEO';
 import { productJsonLd, productDescription } from '@utils/seo';
@@ -22,6 +22,8 @@ import { MAX_QTY_PER_ITEM } from '@store/cartStore';
 import DeliveryCheck from '@components/product/DeliveryCheck';
 import NotifyMe from '@components/product/NotifyMe';
 import ProductReviews from '@components/product/ProductReviews';
+import ProductQuestions from '@components/product/ProductQuestions';
+import SizeGuide from '@components/product/SizeGuide';
 import { BUSINESS } from '@constants/business';
 import { AUDIENCE_LABELS } from '@typeDefs/product';
 import {
@@ -38,6 +40,7 @@ const ProductDetail: React.FC = () => {
   const [quantity, setQuantity] = useState(1);
   const [selection, setSelection] = useState<Selection>({});
   const [activeTab, setActiveTab] = useState('description');
+  const location = useLocation();
   
   const { addItem: addToCart } = useCartStore();
   const { isInWishlist, addItem: addToWishlist, removeItem: removeFromWishlist } = useWishlistStore();
@@ -82,6 +85,15 @@ const ProductDetail: React.FC = () => {
     return () => io.disconnect();
   }, [ctaEl]);
 
+  // Links to #reviews or #questions (e.g. from the "your question has an answer" email) open that tab.
+  const hasProduct = !!product;
+  useEffect(() => {
+    const tab = location.hash.slice(1);
+    if (!hasProduct || !['reviews', 'questions'].includes(tab)) return;
+    setActiveTab(tab);
+    requestAnimationFrame(() => document.getElementById('reviews')?.scrollIntoView({ block: 'start' }));
+  }, [hasProduct, location.hash]);
+
   if (isLoading) return <div className="pt-32 px-6 lg:px-24"><Skeleton variant="rectangular" className="h-[600px]" /></div>;
   if (error || !product) return <div className="pt-32 text-center"><SEO title="Product not found" noindex />Product not found</div>;
 
@@ -108,6 +120,12 @@ const ProductDetail: React.FC = () => {
       }
       return next;
     });
+  };
+
+  /** "Choose 9" from the size guide. */
+  const pickSize = (value: string) => {
+    if (!optionValues(variants, 'size').includes(value)) return toast.error(`Size ${value} is not sold in this product`);
+    choose('size', value);
   };
 
   const handleAddToCart = () => {
@@ -291,15 +309,27 @@ const ProductDetail: React.FC = () => {
               </p>
             )}
 
+            {/* Size chart for products sold without a size choice (e.g. one-size items) */}
+            {product.sizeChart && !optionFields.includes('size') && (
+              <div className="flex flex-wrap items-center gap-4">
+                <SizeGuide chart={product.sizeChart} fitNote={product.fitNote} />
+                {product.fitNote && <p className="text-xs font-bold text-brand-text-secondary">Fit: {product.fitNote}</p>}
+              </div>
+            )}
+
             {/* Option selectors (size / colour / flavour / weight) */}
             {optionFields.map((field) => (
               <div key={field} className="space-y-3">
-                <div className="flex justify-between items-center">
+                <div className="flex justify-between items-center gap-4">
                   <span className="text-xs font-bold uppercase tracking-widest text-brand-text-muted">
                     {OPTION_LABELS[field]}
                     {selection[field] && <span className="text-brand-text-primary">: {selection[field]}</span>}
                   </span>
+                  {field === 'size' && product.sizeChart && (
+                    <SizeGuide chart={product.sizeChart} fitNote={product.fitNote} selectedSize={selection.size} onPick={pickSize} />
+                  )}
                 </div>
+                {field === 'size' && product.fitNote && <p className="text-xs font-bold text-brand-text-secondary">Fit: {product.fitNote}</p>}
                 <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={OPTION_LABELS[field]}>
                   {optionValues(variants, field).map((value) => {
                     const selected = selection[field] === value;
@@ -420,19 +450,19 @@ const ProductDetail: React.FC = () => {
 
       {/* Tabs Section */}
       <section id="reviews" className="mt-24 scroll-mt-28">
-        <div role="tablist" className="flex items-center justify-center gap-8 md:gap-16 border-b border-brand-border mb-12">
-          {['description', 'specifications', 'reviews'].map((tab) => (
+        <div role="tablist" className="flex items-center sm:justify-center gap-6 sm:gap-10 md:gap-16 border-b border-brand-border mb-12 overflow-x-auto no-scrollbar">
+          {['description', 'specifications', 'reviews', 'questions'].map((tab) => (
             <button
               key={tab}
               role="tab"
               aria-selected={activeTab === tab}
               onClick={() => setActiveTab(tab)}
               className={cn(
-                "pb-4 text-xs font-black uppercase tracking-widest transition-all relative",
+                "pb-4 text-xs font-black uppercase tracking-widest transition-all relative whitespace-nowrap shrink-0",
                 activeTab === tab ? "text-brand-accent" : "text-brand-text-muted hover:text-brand-text-primary"
               )}
             >
-              {tab}
+              {tab === 'questions' ? 'Q&A' : tab}
               {activeTab === tab && (
                 <motion.div 
                   layoutId="activeTab" 
@@ -492,6 +522,12 @@ const ProductDetail: React.FC = () => {
           {activeTab === 'reviews' && (
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
               <ProductReviews productId={product.id} productSlug={product.slug} avgRating={product.avgRating} reviewCount={product.reviewCount} />
+            </motion.div>
+          )}
+
+          {activeTab === 'questions' && (
+            <motion.div id="questions" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+              <ProductQuestions productId={product.id} />
             </motion.div>
           )}
         </div>

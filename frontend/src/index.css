@@ -31,12 +31,15 @@
   --radius-brand-md: var(--radius-md);
   --radius-brand-lg: var(--radius-lg);
   --radius-brand-xl: var(--radius-xl);
+  --radius-brand-2xl: var(--radius-2xl);
+  --radius-brand-3xl: var(--radius-3xl);
 
   /* Shadows */
   --shadow-brand-sm: var(--shadow-sm);
   --shadow-brand-md: var(--shadow-md);
   --shadow-brand-lg: var(--shadow-lg);
   --shadow-brand-xl: var(--shadow-xl);
+  --shadow-brand-2xl: var(--shadow-2xl);
 
   /* Breakpoints */
   --breakpoint-xs: 475px;
@@ -51,5 +54,12 @@
 @layer components {
   .premium-card {
     @apply bg-brand-surface border border-brand-border rounded-brand-lg shadow-brand-sm transition-all duration-300 hover:shadow-brand-lg hover:border-brand-border-strong;
+  }
+}
+/* Scrollable rows (tabs, chips) without a visible scrollbar. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }

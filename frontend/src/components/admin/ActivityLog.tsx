@@ -25,6 +25,9 @@ const ACTIONS: [RegExp, string][] = [
   [/^POST \/returns\/admin\/:id\/received$/, 'Received a return'],
   [/^POST \/returns\/admin\/:id\/refund$/, 'Refunded a return'],
   [/^(POST|PUT|DELETE) \/coupons/, 'Changed a coupon'],
+  [/^(POST|PUT|DELETE) \/size-charts/, 'Changed a size chart'],
+  [/^PATCH \/questions\/admin\/:id$/, 'Answered or hid a product question'],
+  [/^DELETE \/questions\/admin\/:id$/, 'Deleted a product question'],
   [/^POST \/owners\/staff$/, 'Added staff'],
   [/^PUT \/owners\/staff\/:id$/, 'Changed staff role/access'],
   [/^POST \/owners\/staff\/:id\/reset-password$/, 'Reset a staff password'],
@@ -63,6 +66,8 @@ const ActivityLog: React.FC = () => {
           <option value="/returns">Returns</option>
           <option value="refund">Refunds</option>
           <option value="/coupons">Coupons</option>
+          <option value="/questions">Product questions</option>
+          <option value="/size-charts">Size charts</option>
           <option value="/owners/staff">Staff</option>
         </select>
       </div>

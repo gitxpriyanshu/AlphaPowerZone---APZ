@@ -9,29 +9,29 @@ datasource db {
 }
 
 model User {
-  id                 String          @id @default(cuid())
+  id                 String            @id @default(cuid())
   name               String
-  email              String          @unique
+  email              String            @unique
   /// Null for accounts created with mobile OTP (no password)
   password           String?
   phone              String?
   /// Mobile number verified by OTP, as 10 digits (e.g. 9876543210). Used for OTP login.
-  mobile             String?         @unique
+  mobile             String?           @unique
   mobileVerifiedAt   DateTime?
   avatar             String?
-  isVerified         Boolean         @default(false)
-  createdAt          DateTime        @default(now())
-  updatedAt          DateTime        @updatedAt
+  isVerified         Boolean           @default(false)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
   /// Last time the saved cart changed (used to time cart reminders)
   cartUpdatedAt      DateTime?
   /// "Email me if I leave items in my cart" (on by default, one-click unsubscribe in every email)
-  emailCartReminders Boolean         @default(true)
+  emailCartReminders Boolean           @default(true)
   /// WhatsApp offers and cart reminders: only after the customer turns it on (marketing consent)
-  whatsappOffers     Boolean         @default(false)
+  whatsappOffers     Boolean           @default(false)
   /// Set when the password changes; login sessions issued before this stop working
   passwordChangedAt  DateTime?
   /// SHA-256 of the emailed "reset your password" token (the token itself is never stored)
-  resetTokenHash     String?         @unique
+  resetTokenHash     String?           @unique
   resetTokenExpires  DateTime?
   addresses          Address[]
   cart               CartItem[]
@@ -42,32 +42,33 @@ model User {
   reviews            Review[]
   stockAlerts        StockAlert[]
   wishlist           WishlistItem[]
+  questions          ProductQuestion[]
 }
 
 model Address {
-  id        String  @id @default(cuid())
-  userId    String
-  name      String
-  phone     String
-  line1     String
-  line2     String?
-  city      String
-  state     String
-  pincode   String
-  isDefault Boolean @default(false)
+  id         String    @id @default(cuid())
+  userId     String
+  name       String
+  phone      String
+  line1      String
+  line2      String?
+  city       String
+  state      String
+  pincode    String
+  isDefault  Boolean   @default(false)
   /// Hidden from the address book. Set instead of deleting or editing an address that past orders
   /// were shipped to, so those orders (and their invoices) keep the address they really had.
   archivedAt DateTime?
-  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  orders    Order[]
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders     Order[]
 
   @@index([userId])
 }
 
 model Product {
-  id             String           @id @default(cuid())
+  id             String            @id @default(cuid())
   name           String
-  slug           String           @unique
+  slug           String            @unique
   description    String
   /// Summary fields kept in sync from variants (lowest active price, its MRP, total stock)
   /// so listing, sorting and price filters stay fast. Edit prices/stock on variants.
@@ -86,25 +87,31 @@ model Product {
   /// Packed weight of one unit in grams (used for courier booking and rates)
   weightGrams    Int?
   /// What customers may do after delivery (supplements are usually non-returnable once delivered)
-  returnPolicy   ReturnPolicy     @default(RETURNABLE)
-  stock          Int              @default(0)
-  sku            String?          @unique
+  returnPolicy   ReturnPolicy      @default(RETURNABLE)
+  /// Size chart for this product only; null = use the chart for its brand/category
+  sizeChartId    String?
+  /// Short fit advice shown by the size picker, e.g. "Runs small: order one size up"
+  fitNote        String?
+  stock          Int               @default(0)
+  sku            String?           @unique
   tags           String[]
-  isActive       Boolean          @default(true)
-  isFeatured     Boolean          @default(false)
-  avgRating      Float            @default(0)
-  reviewCount    Int              @default(0)
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
-  discount       Int              @default(0)
-  wholesalePrice Float            @default(0)
+  isActive       Boolean           @default(true)
+  isFeatured     Boolean           @default(false)
+  avgRating      Float             @default(0)
+  reviewCount    Int               @default(0)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  discount       Int               @default(0)
+  wholesalePrice Float             @default(0)
   cartItems      CartItem[]
   orderItems     OrderItem[]
-  category       Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  brand          Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  category       Category?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  brand          Brand?            @relation(fields: [brandId], references: [id], onDelete: SetNull)
   variants       ProductVariant[]
   reviews        Review[]
   wishlistItems  WishlistItem[]
+  sizeChart      SizeChart?        @relation(fields: [sizeChartId], references: [id], onDelete: SetNull)
+  questions      ProductQuestion[]
 
   @@index([categoryId])
   @@index([brandId])
@@ -148,27 +155,29 @@ model ProductVariant {
 }
 
 model Brand {
-  id          String    @id @default(cuid())
-  name        String    @unique
-  slug        String    @unique
+  id          String      @id @default(cuid())
+  name        String      @unique
+  slug        String      @unique
   logo        String?
   description String?
-  isActive    Boolean   @default(true)
-  createdAt   DateTime  @default(now())
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
   products    Product[]
+  sizeCharts  SizeChart[]
 }
 
 model Category {
-  id          String     @id @default(cuid())
-  name        String     @unique
-  slug        String     @unique
+  id          String      @id @default(cuid())
+  name        String      @unique
+  slug        String      @unique
   description String?
   image       String?
   parentId    String?
-  createdAt   DateTime   @default(now())
-  parent      Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
-  children    Category[] @relation("CategoryTree")
+  createdAt   DateTime    @default(now())
+  parent      Category?   @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Category[]  @relation("CategoryTree")
   products    Product[]
+  sizeCharts  SizeChart[]
 }
 
 model Order {
@@ -678,4 +687,62 @@ model StockAlert {
   @@index([notifiedAt, variantId])
   @@index([userId])
   @@index([email])
+}
+
+/// Size chart shown from the product page ("Size guide"). Used by products that pick it, or by
+/// every product in its category (and brand, if set) that doesn't pick one.
+model SizeChart {
+  id             String    @id @default(cuid())
+  name           String
+  categoryId     String?
+  /// Only for this brand inside the category (null = any brand)
+  brandId        String?
+  /// Only for products made for these people, e.g. a kids' chart (null = anyone)
+  audience       Audience?
+  /// Unit of the measurement columns: "cm" or "in" (shoppers can switch)
+  unit           String    @default("cm")
+  /// Column headings, e.g. ["Size", "Chest", "Length"]
+  columns        String[]
+  /// Indexes of columns holding body measurements in `unit` (converted cm <-> inches)
+  measureColumns Int[]
+  /// Table rows; each is a list of cells, one per column
+  rows           Json
+  howToMeasure   String?
+  note           String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  category       Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  brand          Brand?    @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  products       Product[]
+
+  @@index([categoryId, brandId])
+}
+
+enum QuestionStatus {
+  /// Waiting for the store's answer (only the asker sees it)
+  PENDING
+  /// Answered and shown on the product page
+  ANSWERED
+  /// Removed by the store (spam, abuse, not about the product)
+  HIDDEN
+}
+
+/// Customer question on a product, answered by the store.
+model ProductQuestion {
+  id           String         @id @default(cuid())
+  productId    String
+  userId       String
+  question     String
+  answer       String?
+  status       QuestionStatus @default(PENDING)
+  /// Staff member who answered (kept if they leave; for the activity log)
+  answeredById String?
+  answeredAt   DateTime?
+  createdAt    DateTime       @default(now())
+  product      Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([productId, status, answeredAt])
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
 }

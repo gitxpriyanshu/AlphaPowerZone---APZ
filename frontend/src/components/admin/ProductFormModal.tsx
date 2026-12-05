@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiX, FiPlus, FiTrash2, FiZap, FiImage, FiUpload } from 'react-icons/fi';
 import toast from 'react-hot-toast';
@@ -68,6 +69,8 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
   const [gstRate, setGstRate] = useState('');
   const [weightGrams, setWeightGrams] = useState('');
   const [returnPolicy, setReturnPolicy] = useState<'RETURNABLE' | 'EXCHANGE_ONLY' | 'NON_RETURNABLE'>('RETURNABLE');
+  const [sizeChartId, setSizeChartId] = useState('');
+  const [fitNote, setFitNote] = useState('');
   const [uploading, setUploading] = useState(false);
   const [options, setOptions] = useState<OptionField[]>([]);
   const [rows, setRows] = useState<Row[]>([emptyRow()]);
@@ -93,6 +96,8 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
     setGstRate(product?.gstRate === null || product?.gstRate === undefined ? '' : String(product.gstRate));
     setWeightGrams(product?.weightGrams ? String(product.weightGrams) : '');
     setReturnPolicy(((product as any)?.returnPolicy as any) || 'RETURNABLE');
+    setSizeChartId((product as any)?.sizeChartId || '');
+    setFitNote((product as any)?.fitNote || '');
     setOptions(OPTION_FIELDS.filter((f) => variants.some((v) => v[f])));
     setRows(
       variants.length
@@ -121,6 +126,22 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
   const selectedCategory = categories.find((c) => c.id === categoryId);
   const parentName = selectedCategory?.parentId ? categories.find((c) => c.id === selectedCategory.parentId)?.name : selectedCategory?.name;
   const isSupplement = /supplement|nutrition|protein|vitamin/i.test(`${parentName} ${selectedCategory?.name}`);
+
+  // Size charts: the one this product picks, or the one its category/brand uses automatically.
+  const { data: sizeCharts = [] } = useQuery<{ id: string; name: string; categoryId: string | null; brandId: string | null; audience: string | null }[]>({
+    queryKey: ['size-charts'],
+    queryFn: async () => (await axiosInstance.get('/size-charts')).data.data,
+    enabled: open,
+    staleTime: 60_000,
+  });
+  const autoChart = useMemo(() => {
+    const ids = [categoryId, selectedCategory?.parentId].filter(Boolean);
+    const rank = (c: { categoryId: string | null; brandId: string | null; audience: string | null }) =>
+      ids.indexOf(c.categoryId || '') * 4 + (c.brandId ? 0 : 2) + (c.audience ? 0 : 1);
+    return sizeCharts
+      .filter((c) => c.categoryId && ids.includes(c.categoryId) && (!c.brandId || c.brandId === brandId) && (!c.audience || c.audience === audience))
+      .sort((a, b) => rank(a) - rank(b))[0];
+  }, [sizeCharts, categoryId, brandId, audience, selectedCategory?.parentId]);
 
   const sortedCategories = useMemo(() => {
     const top = categories.filter((c) => !c.parentId);
@@ -227,6 +248,8 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
       gstRate: gstRate === '' ? null : Number(gstRate),
       weightGrams: weightGrams === '' ? null : Number(weightGrams),
       returnPolicy,
+      sizeChartId: sizeChartId || null,
+      fitNote: fitNote.trim() || null,
       variants,
     };
     setSaving(true);
@@ -326,6 +349,23 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
                   </select>
                   <p className="text-[9px] text-brand-text-muted">Supplements and opened food items are usually "Not returnable".</p>
                 </div>
+                {!isSupplement && (
+                  <>
+                    <div className="space-y-1">
+                      <label className={label} htmlFor="pf-size-chart">Size chart</label>
+                      <select id="pf-size-chart" className={input} value={sizeChartId} onChange={(e) => setSizeChartId(e.target.value)}>
+                        <option value="">{autoChart ? `Automatic: ${autoChart.name}` : 'Automatic (none for this category yet)'}</option>
+                        {sizeCharts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                      <p className="text-[9px] text-brand-text-muted">Shown as "Size guide" on the product page. Make charts in the Size charts tab.</p>
+                    </div>
+                    <div className="space-y-1">
+                      <label className={label} htmlFor="pf-fit-note">Fit note (optional)</label>
+                      <input id="pf-fit-note" className={input} maxLength={160} value={fitNote} onChange={(e) => setFitNote(e.target.value)} placeholder="e.g. Runs small: order one size up" />
+                      <p className="text-[9px] text-brand-text-muted">Shown next to the size buttons.</p>
+                    </div>
+                  </>
+                )}
                 <div className="space-y-1 md:col-span-2">
                   <label className={label}>Description</label>
                   <textarea rows={3} className={`${input} resize-y`} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What it is, key benefits, how to use" />

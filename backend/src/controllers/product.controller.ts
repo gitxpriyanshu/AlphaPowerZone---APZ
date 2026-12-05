@@ -13,11 +13,18 @@ import { seesCosts } from '../middlewares/ownerAuth.middleware.js';
 import { uniqueSlug } from '../utils/slug.js';
 import { expiryReport } from '../services/expiry.service.js';
 import { importCatalog, exportCatalogCsv, templateCsv } from '../services/catalogImport.service.js';
+import { sizeChartService } from '../services/sizeChart.service.js';
 
 const parseProductBody = (body: any) => {
   const parsed = productInputSchema.safeParse(body);
   if (!parsed.success) throw new ApiError(400, parsed.error.issues[0]?.message || 'Invalid product details');
   return parsed.data;
+};
+
+const assertSizeChart = async (id: string | null | undefined) => {
+  if (id && !(await prisma.sizeChart.findUnique({ where: { id }, select: { id: true } }))) {
+    throw new ApiError(400, 'That size chart no longer exists');
+  }
 };
 
 /** Customer-facing product: active variants only, no cost prices. */
@@ -46,23 +53,16 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
 export const getProductBySlug = asyncHandler(async (req: Request, res: Response) => {
   const { slug } = req.params;
 
-  const product = await prisma.product.findUnique({
+  // Reviews load separately, a page at a time (GET /reviews/product/:id).
+  const found = await prisma.product.findUnique({
     where: { slug: slug as string },
-    include: {
-      ...productInclude,
-      reviews: {
-        include: {
-          user: {
-            select: { name: true, avatar: true }
-          }
-        }
-      }
-    }
+    include: productInclude,
   });
 
-  if (!product || (!product.isActive && !req.owner)) {
+  if (!found || (!found.isActive && !req.owner)) {
     throw new ApiError(404, 'Product not found');
   }
+  const product = { ...found, sizeChart: await sizeChartService.forProduct(found) };
 
   return res.status(200).json(
     new ApiResponse(200, req.owner ? (seesCosts(req) ? product : stripProductCost(product)) : publicProduct(product), 'Product fetched successfully')
@@ -83,6 +83,7 @@ export const getCategories = asyncHandler(async (req: Request, res: Response) =>
 export const createProduct = asyncHandler(async (req: Request, res: Response) => {
   const input = parseProductBody(req.body);
   const variants = parseVariantsFromBody(req.body);
+  await assertSizeChart(input.sizeChartId);
   const slug = await uniqueSlug(input.name, async (s) => !!(await prisma.product.findUnique({ where: { slug: s } })));
   const first = variants[0];
 
@@ -100,6 +101,8 @@ export const createProduct = asyncHandler(async (req: Request, res: Response) =>
         gstRate: input.gstRate ?? null,
         weightGrams: input.weightGrams ?? null,
         ...(input.returnPolicy && { returnPolicy: input.returnPolicy }),
+        sizeChartId: input.sizeChartId ?? null,
+        fitNote: input.fitNote ?? null,
         images: input.images,
         tags: input.tags ?? [],
         isActive: input.isActive ?? true,
@@ -125,6 +128,7 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
 
   const input = parseProductBody(req.body);
   const variants = parseVariantsFromBody(req.body);
+  await assertSizeChart(input.sizeChartId);
   const has = (field: string) => Object.prototype.hasOwnProperty.call(req.body ?? {}, field);
 
   const product = await prisma.$transaction(async (tx) => {
@@ -146,6 +150,10 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
         ...(has('gstRate') && { gstRate: input.gstRate ?? null }),
         ...(has('weightGrams') && { weightGrams: input.weightGrams ?? null }),
         ...(input.returnPolicy && { returnPolicy: input.returnPolicy }),
+        ...(has('sizeChartId') && {
+          sizeChart: input.sizeChartId ? { connect: { id: input.sizeChartId } } : { disconnect: true },
+        }),
+        ...(has('fitNote') && { fitNote: input.fitNote ?? null }),
         ...(req.body.images !== undefined && { images: input.images }),
         ...(input.tags !== undefined && { tags: input.tags }),
         ...(input.isActive !== undefined && { isActive: input.isActive }),
