@@ -38,7 +38,16 @@ interface Suggest {
 
 /** Bold the parts of `text` that start with a typed word. */
 const Highlight: React.FC<{ text: string; words: string[] }> = ({ text, words }) => {
-  const useful = words.filter((w) => w.length >= 2).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  // Same idea as the search itself: "t shirt" is one word, and "tshirt" also lights up "T-Shirt".
+  const merged: string[] = [];
+  for (const w of words.map((x) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean)) {
+    const last = merged[merged.length - 1];
+    if (last && (last.length === 1 || w.length === 1)) merged[merged.length - 1] = last + w;
+    else merged.push(w);
+  }
+  const useful = merged
+    .filter((w) => w.length >= 2)
+    .map((w) => [...w].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("[\\s\\-'’._/]?"));
   if (!useful.length) return <>{text}</>;
   const re = new RegExp(`(?<![\\p{L}\\p{N}])(${useful.join('|')})`, 'giu');
   const parts = text.split(re);

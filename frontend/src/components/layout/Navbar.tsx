@@ -138,7 +138,7 @@ const Navbar: React.FC = () => {
                 </div>
               </Link>
             ) : (
-              <button onClick={() => openModal('login')} className="flex items-center gap-3 pl-4 border-l border-brand-border group cursor-pointer">
+              <button onClick={() => openModal('login')} aria-label="Sign in" className="flex items-center gap-3 pl-4 border-l border-brand-border group cursor-pointer">
                 <div className="w-8 h-8 rounded-full bg-brand-surface-alt flex items-center justify-center text-brand-text-muted group-hover:bg-brand-accent group-hover:text-white transition-all">
                   <User size={16} />
                 </div>
