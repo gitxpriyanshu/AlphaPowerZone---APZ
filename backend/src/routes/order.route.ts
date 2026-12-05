@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as orderController from '../controllers/order.controller.js';
 import { verifyJWT } from '../middlewares/auth.middleware.js';
-import { verifyOwnerJWT, optionalOwner } from '../middlewares/ownerAuth.middleware.js';
+import { adminWith, optionalOwner } from '../middlewares/ownerAuth.middleware.js';
 import { userRateLimiter, publicRateLimiter } from '../middlewares/rateLimit.middleware.js';
 
 const router = Router();
@@ -24,7 +24,7 @@ router.get(
 );
 
 // Owner routes
-router.patch('/:id/status', verifyOwnerJWT, orderController.updateOrderStatus);
-router.post('/:id/refund', verifyOwnerJWT, orderController.refundOrder);
+router.patch('/:id/status', ...adminWith('orders'), orderController.updateOrderStatus);
+router.post('/:id/refund', ...adminWith('refunds'), orderController.refundOrder);
 
 export default router;

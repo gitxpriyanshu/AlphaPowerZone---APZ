@@ -9,6 +9,7 @@ import { Prisma } from '@prisma/client';
 import { productService } from '../services/product.service.js';
 import { productInputSchema, parseVariantsFromBody, saveVariants } from '../services/variant.service.js';
 import { stripProductCost } from '../utils/sanitize.js';
+import { seesCosts } from '../middlewares/ownerAuth.middleware.js';
 
 const toSlug = (name: string) =>
   String(name).trim().toLowerCase().replace(/&/g, ' and ').replace(/\s+/g, '-').replace(/[^\w-]+/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
@@ -38,7 +39,7 @@ const productInclude = {
 };
 
 export const getProducts = asyncHandler(async (req: Request, res: Response) => {
-  const result = await productService.getProducts(req.query as any, !!req.owner);
+  const result = await productService.getProducts(req.query as any, !!req.owner, seesCosts(req));
   return res.status(200).json(
     new ApiResponse(200, result, 'Products fetched successfully')
   );
@@ -69,7 +70,7 @@ export const getProductBySlug = asyncHandler(async (req: Request, res: Response)
   }
 
   return res.status(200).json(
-    new ApiResponse(200, req.owner ? product : publicProduct(product), 'Product fetched successfully')
+    new ApiResponse(200, req.owner ? (seesCosts(req) ? product : stripProductCost(product)) : publicProduct(product), 'Product fetched successfully')
   );
 });
 

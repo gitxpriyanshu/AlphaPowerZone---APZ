@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
-import { verifyOwnerJWT } from '../middlewares/ownerAuth.middleware.js';
+import { adminWith } from '../middlewares/ownerAuth.middleware.js';
 import { verifyJWT } from '../middlewares/auth.middleware.js';
 import { userRateLimiter } from '../middlewares/rateLimit.middleware.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -22,7 +22,7 @@ const upload = multer({
 /** POST /uploads/image (owner) — multipart field "image"; optional field "folder": products | categories | brands */
 router.post(
   '/image',
-  verifyOwnerJWT,
+  ...adminWith('catalog'),
   (req: Request, res: Response, next) =>
     upload.single('image')(req, res, (err: any) => {
       if (err?.code === 'LIMIT_FILE_SIZE') return next(new ApiError(413, 'Image must be 5 MB or smaller'));

@@ -30,7 +30,7 @@ export const productService = {
   /**
    * Advanced product search and filtering
    */
-  getProducts: async (query: ProductQuery, isOwner = false) => {
+  getProducts: async (query: ProductQuery, isOwner = false, seesCosts = isOwner) => {
     const {
       search,
       category,
@@ -158,7 +158,7 @@ export const productService = {
     const totalPages = Math.ceil(total / take);
 
     return {
-      products: isOwner ? products : products.map((p) => stripProductCost(p)),
+      products: seesCosts ? products : products.map((p) => stripProductCost(p)),
       total,
       page: pageNum,
       totalPages,

@@ -314,12 +314,51 @@ model SupplementIntake {
   fitnessProfile   FitnessProfile @relation(fields: [fitnessProfileId], references: [id], onDelete: Cascade)
 }
 
+/// People who can log in to the admin dashboard: the owner and staff.
 model Owner {
-  id        String   @id @default(cuid())
-  name      String
-  email     String   @unique
-  password  String
-  createdAt DateTime @default(now())
+  id                 String     @id @default(cuid())
+  name               String
+  email              String     @unique
+  password           String
+  role               StaffRole  @default(OWNER)
+  /// Disabled staff can't log in; their history stays.
+  isActive           Boolean    @default(true)
+  /// Set for new staff and after a password reset: they must choose their own password.
+  mustChangePassword Boolean    @default(false)
+  lastLoginAt        DateTime?
+  createdAt          DateTime   @default(now())
+  auditLogs          AuditLog[]
+}
+
+enum StaffRole {
+  /// Everything, including staff, refunds and cost prices
+  OWNER
+  /// Catalog, orders, shipping, returns, coupons, customers, reports and cost prices; no refunds or staff
+  MANAGER
+  /// Warehouse: orders, shipping and receiving returns
+  PACKER
+  /// Customer care: orders, returns and customers
+  SUPPORT
+}
+
+/// Who changed what in the admin dashboard (and admin logins).
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorEmail String
+  actorRole  String?
+  /// e.g. "PUT /products/:id" or "login.failed"
+  action     String
+  entityId   String?
+  /// Request details with secrets removed
+  details    Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+  actor      Owner?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([entityId])
 }
 
 enum OrderStatus {

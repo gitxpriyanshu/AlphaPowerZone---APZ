@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import prisma from '../config/database.js';
-import { verifyOwnerJWT } from '../middlewares/ownerAuth.middleware.js';
+import { verifyOwnerJWT, requirePermission } from '../middlewares/ownerAuth.middleware.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -9,7 +9,7 @@ import { couponUsage, normalizeCode } from '../services/coupon.service.js';
 
 /** Owner coupon management. Customers apply coupons through /payments/quote and checkout. */
 const router = Router();
-router.use(verifyOwnerJWT);
+router.use(verifyOwnerJWT, requirePermission('coupons'));
 
 const date = z
   .union([z.string(), z.null()])

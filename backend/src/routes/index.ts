@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { auditAdminChanges } from '../middlewares/audit.middleware.js';
 import productRoutes from './product.route.js';
 import wishlistRoutes from './wishlist.route.js';
 import reviewRoutes from './review.route.js';
@@ -18,6 +19,9 @@ import returnRoutes from './return.route.js';
 import { getSitemap } from '../controllers/sitemap.controller.js';
 
 const router = Router();
+
+// Record every successful admin change in the activity log.
+router.use(auditAdminChanges);
 
 router.use('/users', authRoutes);
 router.use('/auth', authRoutes); // Alias for frontend compatibility
