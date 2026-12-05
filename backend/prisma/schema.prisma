@@ -28,6 +28,11 @@ model User {
   emailCartReminders Boolean         @default(true)
   /// WhatsApp offers and cart reminders: only after the customer turns it on (marketing consent)
   whatsappOffers     Boolean         @default(false)
+  /// Set when the password changes; login sessions issued before this stop working
+  passwordChangedAt  DateTime?
+  /// SHA-256 of the emailed "reset your password" token (the token itself is never stored)
+  resetTokenHash     String?         @unique
+  resetTokenExpires  DateTime?
   addresses          Address[]
   cart               CartItem[]
   cartReminders      CartReminder[]
@@ -50,8 +55,13 @@ model Address {
   state     String
   pincode   String
   isDefault Boolean @default(false)
+  /// Hidden from the address book. Set instead of deleting or editing an address that past orders
+  /// were shipped to, so those orders (and their invoices) keep the address they really had.
+  archivedAt DateTime?
   user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   orders    Order[]
+
+  @@index([userId])
 }
 
 model Product {
@@ -208,6 +218,12 @@ model Order {
   exchangeFor       ReturnRequest?    @relation("ExchangeOrder")
   refunds           Refund[]
   couponRedemption  CouponRedemption?
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([paymentStatus, createdAt])
+  @@index([createdAt])
+  @@index([invoiceDate])
 }
 
 model OrderItem {
@@ -231,6 +247,10 @@ model OrderItem {
   product        Product         @relation(fields: [productId], references: [id])
   variant        ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
   returnItems    ReturnItem[]
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([variantId])
 }
 
 /// A logged-in customer's cart, saved on the server so it follows them across devices
@@ -308,6 +328,7 @@ model Review {
   user       User     @relation(fields: [userId], references: [id])
 
   @@unique([userId, productId])
+  @@index([productId, createdAt])
 }
 
 model FitnessProfile {

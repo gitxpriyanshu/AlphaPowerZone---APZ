@@ -8,6 +8,8 @@ interface ProductsResponse {
   page: number;
   totalPages: number;
   hasNext: boolean;
+  /** Set when nothing matched and the spelling was fixed ("protien" → "protein"). */
+  correctedSearch?: string;
 }
 
 /**
@@ -26,6 +28,7 @@ export const useProducts = (filters: any = {}) => {
     products: data?.products || ([] as Product[]),
     total: data?.total || 0,
     totalPages: data?.totalPages || 0,
+    correctedSearch: data?.correctedSearch,
     isLoading,
     error,
     refetch,

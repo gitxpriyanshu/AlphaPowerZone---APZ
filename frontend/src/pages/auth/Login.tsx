@@ -29,20 +29,20 @@ const Login: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-6">
+    <div className="min-h-screen flex items-center justify-center px-6 pt-32 pb-16 bg-brand-background">
       <Helmet>
         <title>Login | AlphaPowerZone</title>
       </Helmet>
 
-      <div className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-3xl p-6 sm:p-8 shadow-2xl">
+      <div className="w-full max-w-md premium-card p-6 sm:p-8">
         <div className="text-center mb-10">
-          <h1 className="text-3xl sm:text-4xl font-black text-white uppercase italic tracking-tighter break-words">
-            Welcome <span className="text-orange-600">Back</span>
+          <h1 className="text-3xl sm:text-4xl font-black text-brand-text-primary uppercase italic tracking-tighter break-words">
+            Welcome <span className="text-brand-accent">Back</span>
           </h1>
-          <p className="text-zinc-500 mt-2">Login to access your fitness journey</p>
+          <p className="text-brand-text-secondary mt-2">Log in to track orders, check out faster and save your plans</p>
         </div>
 
-        <div className="grid grid-cols-2 gap-1 p-1 mb-8 rounded-full bg-zinc-800" role="tablist">
+        <div className="grid grid-cols-2 gap-1 p-1 mb-8 rounded-full bg-brand-surface-alt" role="tablist">
           {(['email', 'otp'] as const).map((m) => (
             <button
               key={m}
@@ -50,7 +50,7 @@ const Login: React.FC = () => {
               role="tab"
               aria-selected={mode === m}
               onClick={() => setMode(m)}
-              className={cn('py-2 rounded-full text-xs font-black uppercase tracking-widest', mode === m ? 'bg-orange-600 text-white' : 'text-zinc-400')}
+              className={cn('py-2 rounded-full text-xs font-black uppercase tracking-widest', mode === m ? 'bg-brand-text-primary text-white' : 'text-brand-text-muted')}
             >
               {m === 'email' ? 'Email' : 'Mobile OTP'}
             </button>
@@ -67,6 +67,7 @@ const Login: React.FC = () => {
             placeholder="name@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
             required
           />
           <Input
@@ -76,12 +77,16 @@ const Login: React.FC = () => {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             showPasswordToggle
+            autoComplete="current-password"
             required
           />
 
-          <div className="flex items-center justify-end">
-            <button type="button" onClick={() => setMode('otp')} className="text-sm text-orange-600 hover:underline">
-              Forgot password? Log in with mobile OTP
+          <div className="flex items-center justify-between gap-4 text-sm">
+            <Link to="/forgot-password" className="text-brand-accent font-bold hover:underline">
+              Forgot password?
+            </Link>
+            <button type="button" onClick={() => setMode('otp')} className="text-brand-text-secondary hover:text-brand-accent">
+              Use mobile OTP instead
             </button>
           </div>
 
@@ -91,9 +96,9 @@ const Login: React.FC = () => {
         </form>
         )}
 
-        <p className="text-center mt-8 text-zinc-500">
+        <p className="text-center mt-8 text-brand-text-secondary">
           Don't have an account?{' '}
-          <Link to="/register" className="text-orange-600 font-bold hover:underline">
+          <Link to="/register" className="text-brand-accent font-bold hover:underline">
             Register Now
           </Link>
         </p>

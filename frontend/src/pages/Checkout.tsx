@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { formatCurrency } from '@utils/format';
 import { imgUrl } from '@utils/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
@@ -491,7 +492,7 @@ const Checkout: React.FC = () => {
                       {orderConfirmedData.items?.map((item: any, index: number) => (
                         <div key={`${item.product?.id}-${item.variant?.id ?? index}`} className="flex justify-between text-sm">
                           <span className="text-brand-text-secondary">{item.product.name}{item.label ? ` (${item.label})` : ''} x {item.qty}</span>
-                          <span className="font-mono font-bold">₹{(item.price * item.qty).toFixed(2)}</span>
+                          <span className="font-mono font-bold">{formatCurrency((item.price * item.qty))}</span>
                         </div>
                       ))}
                     </div>
@@ -559,27 +560,27 @@ const Checkout: React.FC = () => {
                 <div className="space-y-3 pt-6 border-t border-brand-border">
                   <div className="flex justify-between text-sm text-brand-text-secondary">
                     <span>Subtotal</span>
-                    <span className="font-mono font-bold">₹{subtotal.toFixed(2)}</span>
+                    <span className="font-mono font-bold">{formatCurrency(subtotal)}</span>
                   </div>
                   {totalDiscount > 0 && (
                     <div className="flex justify-between text-sm text-emerald-500 font-bold">
                       <span>You save on MRP (already in price)</span>
-                      <span className="font-mono">₹{totalDiscount.toFixed(2)}</span>
+                      <span className="font-mono">{formatCurrency(totalDiscount)}</span>
                     </div>
                   )}
                   {couponDiscount > 0 && (
                     <div className="flex justify-between text-sm text-emerald-600 font-bold">
                       <span>Coupon ({coupon?.code})</span>
-                      <span className="font-mono">-₹{couponDiscount.toFixed(2)}</span>
+                      <span className="font-mono">-{formatCurrency(couponDiscount)}</span>
                     </div>
                   )}
                   <div className="flex justify-between text-sm text-brand-text-secondary">
                     <span>Shipping</span>
-                    <span className={cn("font-mono font-bold", shipping === 0 ? "text-emerald-500" : "")}>{shipping === 0 ? 'FREE' : `₹${shipping.toFixed(2)}`}</span>
+                    <span className={cn("font-mono font-bold", shipping === 0 ? "text-emerald-500" : "")}>{shipping === 0 ? 'FREE' : formatCurrency(shipping)}</span>
                   </div>
                   <div className="flex justify-between text-xl font-black font-display italic uppercase tracking-tighter pt-4 border-t border-brand-border">
                     <span>Total</span>
-                    <span className="font-mono not-italic">₹{total.toFixed(2)}</span>
+                    <span className="font-mono not-italic">{formatCurrency(total)}</span>
                   </div>
                 </div>
 

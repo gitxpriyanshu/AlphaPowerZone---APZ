@@ -157,8 +157,8 @@ export const priceWithCoupon = async (userId: string, cartItems: CartInput, coup
 
 export const priceCart = async (userId: string, addressId: string, cartItems: CartInput, couponCode?: string | null) => {
   const address = await prisma.address.findUnique({ where: { id: addressId } });
-  if (!address || address.userId !== userId) {
-    throw new ApiError(404, 'Address not found');
+  if (!address || address.userId !== userId || address.archivedAt) {
+    throw new ApiError(404, 'Address not found. Please pick your address again.');
   }
   const priced = await priceWithCoupon(userId, cartItems, couponCode);
   return { ...priced, notes: undefined as string | undefined, pincode: address.pincode };

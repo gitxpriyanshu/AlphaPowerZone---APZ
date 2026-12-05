@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatCurrency } from '@utils/format';
 import { imgUrl } from '@utils/image';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -186,7 +187,7 @@ const OrderTracking: React.FC = () => {
                     <div>
                       <p className="text-sm font-bold uppercase tracking-tight">{item.product.name}</p>
                       <p className="text-[10px] font-mono text-brand-text-muted uppercase tracking-widest">{item.variantLabel ? `${item.variantLabel} | ` : ''}Qty: {item.qty}</p>
-                      <p className="text-sm font-bold font-mono mt-1">₹{(item.price * item.qty).toFixed(2)}</p>
+                      <p className="text-sm font-bold font-mono mt-1">{formatCurrency((item.price * item.qty))}</p>
                     </div>
                   </div>
                 ))}
@@ -195,7 +196,7 @@ const OrderTracking: React.FC = () => {
               <div className="mt-8 pt-8 border-t border-brand-border space-y-3">
                 <div className="flex justify-between items-center text-lg mt-6 pt-6 border-t border-brand-border">
                   <span className="font-black italic uppercase">Total</span>
-                  <span className="font-mono font-bold">₹{order.total.toFixed(2)}</span>
+                  <span className="font-mono font-bold">{formatCurrency(order.total)}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-brand-text-muted uppercase tracking-widest text-[10px] font-bold">Method</span>

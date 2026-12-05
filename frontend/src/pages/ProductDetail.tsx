@@ -21,6 +21,7 @@ import toast from 'react-hot-toast';
 import { MAX_QTY_PER_ITEM } from '@store/cartStore';
 import DeliveryCheck from '@components/product/DeliveryCheck';
 import NotifyMe from '@components/product/NotifyMe';
+import ProductReviews from '@components/product/ProductReviews';
 import { BUSINESS } from '@constants/business';
 import { AUDIENCE_LABELS } from '@typeDefs/product';
 import {
@@ -70,6 +71,16 @@ const ProductDetail: React.FC = () => {
     setQuantity(1);
     setActiveImage(0);
   }, [variants]);
+
+  // Phones: a buy bar sticks to the bottom once the main Add to Cart button scrolls out of view.
+  const [ctaEl, setCtaEl] = useState<HTMLDivElement | null>(null);
+  const [ctaVisible, setCtaVisible] = useState(true);
+  useEffect(() => {
+    if (!ctaEl) return;
+    const io = new IntersectionObserver(([e]) => setCtaVisible(e.isIntersecting || e.boundingClientRect.top > 0), { threshold: 0 });
+    io.observe(ctaEl);
+    return () => io.disconnect();
+  }, [ctaEl]);
 
   if (isLoading) return <div className="pt-32 px-6 lg:px-24"><Skeleton variant="rectangular" className="h-[600px]" /></div>;
   if (error || !product) return <div className="pt-32 text-center"><SEO title="Product not found" noindex />Product not found</div>;
@@ -230,8 +241,15 @@ const ProductDetail: React.FC = () => {
                   <Star key={i} size={16} fill={i < Math.floor(product.avgRating) ? "currentColor" : "none"} />
                 ))}
               </div>
-              <a href="#reviews" className="text-xs font-bold text-brand-text-secondary hover:text-brand-accent underline underline-offset-4 uppercase tracking-widest">
-                {product.reviewCount} Reviews
+              <a
+                href="#reviews"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setActiveTab('reviews');
+                  document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="text-xs font-bold text-brand-text-secondary hover:text-brand-accent underline underline-offset-4 uppercase tracking-widest">
+                {product.reviewCount} {product.reviewCount === 1 ? 'Review' : 'Reviews'}
               </a>
             </div>
           </div>
@@ -333,6 +351,8 @@ const ProductDetail: React.FC = () => {
                 
                 <button 
                   onClick={toggleWishlist}
+                  aria-label={inWishlist ? 'Remove from wishlist' : 'Add to wishlist'}
+                  aria-pressed={inWishlist}
                   className={cn(
                     "p-3 rounded-brand-md border-2 transition-all",
                     inWishlist ? "bg-brand-accent border-brand-accent text-white" : "border-brand-border text-brand-text-secondary hover:text-brand-accent"
@@ -350,7 +370,7 @@ const ProductDetail: React.FC = () => {
                 pickFirst={missingOption ? OPTION_LABELS[missingOption].toLowerCase() : undefined}
               />
             ) : (
-            <div className="flex flex-col gap-3">
+            <div ref={setCtaEl} className="flex flex-col gap-3">
               <Button 
                 onClick={handleAddToCart}
                 size="xl" 
@@ -399,11 +419,13 @@ const ProductDetail: React.FC = () => {
       </div>
 
       {/* Tabs Section */}
-      <section className="mt-24">
-        <div className="flex items-center justify-center gap-8 md:gap-16 border-b border-brand-border mb-12">
+      <section id="reviews" className="mt-24 scroll-mt-28">
+        <div role="tablist" className="flex items-center justify-center gap-8 md:gap-16 border-b border-brand-border mb-12">
           {['description', 'specifications', 'reviews'].map((tab) => (
             <button
               key={tab}
+              role="tab"
+              aria-selected={activeTab === tab}
               onClick={() => setActiveTab(tab)}
               className={cn(
                 "pb-4 text-xs font-black uppercase tracking-widest transition-all relative",
@@ -468,27 +490,8 @@ const ProductDetail: React.FC = () => {
           )}
 
           {activeTab === 'reviews' && (
-            <motion.div 
-              id="reviews"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="space-y-12"
-            >
-              <div className="flex flex-col md:flex-row items-center justify-between gap-8 bg-brand-surface-alt p-8 rounded-brand-xl">
-                <div className="text-center md:text-left">
-                  <p className="text-5xl font-black font-display italic tracking-tighter mb-2">{product.avgRating.toFixed(1)}</p>
-                  <div className="flex text-brand-accent mb-2">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <Star key={i} size={20} fill={i < Math.floor(product.avgRating) ? "currentColor" : "none"} />
-                    ))}
-                  </div>
-                  <p className="text-xs text-brand-text-muted uppercase tracking-widest font-bold">Based on {product.reviewCount} reviews</p>
-                </div>
-                <Button size="lg">Write a Review</Button>
-              </div>
-              
-              {/* Review list would go here */}
-              <p className="text-center text-brand-text-muted italic py-12">No reviews yet. Be the first to share your experience.</p>
+            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+              <ProductReviews productId={product.id} productSlug={product.slug} avgRating={product.avgRating} reviewCount={product.reviewCount} />
             </motion.div>
           )}
         </div>
@@ -510,6 +513,28 @@ const ProductDetail: React.FC = () => {
           </div>
         </section>
       )}
+
+      {/* Sticky buy bar (phones only) */}
+      <AnimatePresence>
+        {!outOfStock && !ctaVisible && (
+          <motion.div
+            initial={{ y: 100 }}
+            animate={{ y: 0 }}
+            exit={{ y: 100 }}
+            transition={{ type: 'spring', damping: 26, stiffness: 260 }}
+            className="lg:hidden fixed bottom-0 inset-x-0 z-[900] bg-white/95 backdrop-blur border-t border-brand-border px-4 py-3 flex items-center gap-3"
+            style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+          >
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-brand-text-muted truncate">{selectedVariant ? variantLabel(selectedVariant) || product.name : product.name}</p>
+              <p className="font-black text-lg">₹{price.toLocaleString('en-IN')}</p>
+            </div>
+            <Button onClick={handleAddToCart} size="lg" className="shrink-0">
+              <ShoppingCart className="mr-2 w-4 h-4" /> Add to Cart
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

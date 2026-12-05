@@ -6,6 +6,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { env } from '../config/env.js';
+import { changePassword as changePw, requestPasswordReset, resetPassword as resetPw, issuedBeforePasswordChange } from '../services/password.service.js';
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 
@@ -79,8 +80,12 @@ export const refreshAccessToken = asyncHandler(async (req: Request, res: Respons
   }
   if (decoded.type !== 'refresh') throw new ApiError(401, 'Invalid refresh token');
 
-  const user = await prisma.user.findUnique({ where: { id: decoded.id }, select: { id: true } });
+  const user = await prisma.user.findUnique({ where: { id: decoded.id }, select: { id: true, passwordChangedAt: true } });
   if (!user) throw new ApiError(401, 'Invalid refresh token');
+  // A password change or reset signs out the other devices.
+  if (issuedBeforePasswordChange((decoded as { iat?: number }).iat, user.passwordChangedAt)) {
+    throw new ApiError(401, 'Your password was changed. Please log in again.');
+  }
 
   const { accessToken, refreshToken: newRefreshToken } = generateTokens(user.id);
 
@@ -90,9 +95,52 @@ export const refreshAccessToken = asyncHandler(async (req: Request, res: Respons
 });
 
 export const getProfile = asyncHandler(async (req: Request, res: Response) => {
+  const extra = await prisma.user.findUnique({
+    where: { id: req.user!.id! },
+    select: { phone: true, mobile: true, password: true, createdAt: true },
+  });
+  const { passwordChangedAt: _p, ...user } = req.user as typeof req.user & { passwordChangedAt?: unknown };
+  return res.status(200).json(
+    new ApiResponse(
+      200,
+      {
+        ...user,
+        phone: extra?.phone ?? null,
+        mobile: extra?.mobile ?? null,
+        createdAt: extra?.createdAt,
+        // Accounts made with mobile OTP have no password until they set one.
+        hasPassword: !!extra?.password,
+        role: 'user' as const,
+      },
+      'User profile fetched successfully'
+    )
+  );
+});
+
+/** Profile → Security. Signs out other devices and returns fresh tokens for this one. */
+export const changePassword = asyncHandler(async (req: Request, res: Response) => {
+  const userId = req.user!.id!;
+  await changePw(userId, req.body.currentPassword, req.body.newPassword);
+  const { accessToken, refreshToken } = generateTokens(userId);
+  return res.status(200).json(new ApiResponse(200, { token: accessToken, refreshToken }, 'Password changed'));
+});
+
+/** Always the same answer, whether or not the email has an account. */
+export const forgotPassword = asyncHandler(async (req: Request, res: Response) => {
+  await requestPasswordReset(String(req.body.email));
   return res
     .status(200)
-    .json(new ApiResponse(200, { ...req.user, role: 'user' as const }, 'User profile fetched successfully'));
+    .json(new ApiResponse(200, null, 'If an account uses this email, we have sent a link to reset the password. It works for 30 minutes.'));
+});
+
+/** The link from the email: set a new password and sign in. */
+export const resetPassword = asyncHandler(async (req: Request, res: Response) => {
+  const userId = await resetPw(String(req.body.token), String(req.body.password));
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true, avatar: true } });
+  const { accessToken, refreshToken } = generateTokens(userId);
+  return res
+    .status(200)
+    .json(new ApiResponse(200, { user: { ...user, role: 'user' as const }, token: accessToken, refreshToken }, 'Password updated. You are now logged in.'));
 });
 
 export const updateProfile = asyncHandler(async (req: Request, res: Response) => {
@@ -100,10 +148,16 @@ export const updateProfile = asyncHandler(async (req: Request, res: Response) =>
   const email = req.body.email ? String(req.body.email).trim().toLowerCase() : undefined;
   const userId = req.user!.id!;
 
-  if (email) {
+  if (email && email !== req.user!.email?.toLowerCase()) {
     const other = await findUserByEmail(email);
     if (other && other.id !== userId) {
       throw new ApiError(409, 'This email is already used by another account');
+    }
+    // The email is where password-reset links go, so changing it needs the password
+    // (otherwise anyone holding a stolen session could take the account over).
+    const me = await prisma.user.findUnique({ where: { id: userId }, select: { password: true } });
+    if (me?.password && !(await bcrypt.compare(String(req.body.currentPassword || ''), me.password))) {
+      throw new ApiError(400, 'Enter your current password to change your email');
     }
   }
 

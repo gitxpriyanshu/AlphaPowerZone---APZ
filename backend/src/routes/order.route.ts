@@ -2,13 +2,14 @@ import { Router } from 'express';
 import * as orderController from '../controllers/order.controller.js';
 import { verifyJWT } from '../middlewares/auth.middleware.js';
 import { adminWith, optionalOwner } from '../middlewares/ownerAuth.middleware.js';
-import { userRateLimiter, publicRateLimiter } from '../middlewares/rateLimit.middleware.js';
+import { userRateLimiter, publicRateLimiter, loginRateLimiter } from '../middlewares/rateLimit.middleware.js';
 
 const router = Router();
 
 // User routes
 router.get('/my-orders', verifyJWT, userRateLimiter, orderController.getMyOrders);
-router.post('/track-guest', publicRateLimiter, orderController.trackGuestOrder);
+// Per-IP login limiter: order number + email guesses are throttled like passwords.
+router.post('/track-guest', loginRateLimiter, orderController.trackGuestOrder);
 // COD confirmation link from WhatsApp/email (signed token, no login needed)
 router.get('/:id/cod-confirmation', publicRateLimiter, orderController.getCodConfirmation);
 router.post('/:id/cod-confirmation', publicRateLimiter, orderController.respondCodConfirmation);

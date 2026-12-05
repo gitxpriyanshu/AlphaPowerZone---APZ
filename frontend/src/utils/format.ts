@@ -1,12 +1,7 @@
-/**
- * Formats a number as currency (USD)
- */
-export const formatCurrency = (amount: number): string => {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(amount);
-};
+const INR = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/** Rupees the Indian way: ₹2,899 or ₹1,24,999.50 (paise only when there are some). */
+export const formatCurrency = (amount: number): string => INR.format(Number(amount) || 0);
 
 /**
  * Formats a date string
