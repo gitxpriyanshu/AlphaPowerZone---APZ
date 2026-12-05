@@ -42,7 +42,8 @@ export const analyticsService = {
     let totalProfit = 0;
     deliveredOrders.forEach(order => {
       order.items.forEach(item => {
-        totalProfit += (item.price - item.wholesalePrice) * item.qty;
+        // Profit after the coupon discount given on the line.
+        totalProfit += (item.price - item.wholesalePrice) * item.qty - (item.discount || 0);
       });
     });
 

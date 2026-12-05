@@ -63,6 +63,7 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
   const [hsnCode, setHsnCode] = useState('');
   const [gstRate, setGstRate] = useState('');
   const [weightGrams, setWeightGrams] = useState('');
+  const [returnPolicy, setReturnPolicy] = useState<'RETURNABLE' | 'EXCHANGE_ONLY' | 'NON_RETURNABLE'>('RETURNABLE');
   const [uploading, setUploading] = useState(false);
   const [options, setOptions] = useState<OptionField[]>([]);
   const [rows, setRows] = useState<Row[]>([emptyRow()]);
@@ -86,6 +87,7 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
     setHsnCode(product?.hsnCode || '');
     setGstRate(product?.gstRate === null || product?.gstRate === undefined ? '' : String(product.gstRate));
     setWeightGrams(product?.weightGrams ? String(product.weightGrams) : '');
+    setReturnPolicy(((product as any)?.returnPolicy as any) || 'RETURNABLE');
     setOptions(OPTION_FIELDS.filter((f) => variants.some((v) => v[f])));
     setRows(
       variants.length
@@ -214,6 +216,7 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
       hsnCode: hsnCode.trim() || null,
       gstRate: gstRate === '' ? null : Number(gstRate),
       weightGrams: weightGrams === '' ? null : Number(weightGrams),
+      returnPolicy,
       variants,
     };
     setSaving(true);
@@ -302,6 +305,15 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
                   <label className={label}>Packed weight per unit (grams)</label>
                   <input className={input} type="number" min={1} value={weightGrams} onChange={(e) => setWeightGrams(e.target.value)} placeholder="e.g. 1200 for a 1 kg tub, 900 for shoes in a box" />
                   <p className="text-[9px] text-brand-text-muted">Used for courier rates. Weigh it packed, with the box.</p>
+                </div>
+                <div className="space-y-1">
+                  <label className={label}>Returns</label>
+                  <select className={input} value={returnPolicy} onChange={(e) => setReturnPolicy(e.target.value as any)}>
+                    <option value="RETURNABLE">Return or exchange allowed</option>
+                    <option value="EXCHANGE_ONLY">Exchange only (size/colour)</option>
+                    <option value="NON_RETURNABLE">Not returnable (only if damaged/wrong)</option>
+                  </select>
+                  <p className="text-[9px] text-brand-text-muted">Supplements and opened food items are usually "Not returnable".</p>
                 </div>
                 <div className="space-y-1 md:col-span-2">
                   <label className={label}>Description</label>

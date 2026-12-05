@@ -11,6 +11,7 @@ import axiosInstance from '@config/axiosInstance';
 import { cn } from '@utils/cn';
 import { formatDeliveryEstimate } from '@utils/format';
 import { openInvoice } from '@utils/invoice';
+import ReturnsSection from '@components/order/ReturnsSection';
 import Button from '@components/ui/Button';
 import Skeleton from '@components/ui/Skeleton';
 import { useRazorpay } from '@hooks/useRazorpay';
@@ -174,6 +175,7 @@ const OrderTracking: React.FC = () => {
 
           {/* Order Info Sidebar */}
           <div className="lg:col-span-4 space-y-6">
+            {isAuthenticated && !email && order.paymentMethod !== 'EXCHANGE' && <ReturnsSection orderId={order.id} />}
             <div className="premium-card p-8">
               <h3 className="font-black font-display italic uppercase tracking-tighter mb-6 pb-6 border-b border-brand-border">Order Details</h3>
               <div className="space-y-6">

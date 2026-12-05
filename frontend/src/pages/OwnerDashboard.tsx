@@ -50,6 +50,9 @@ import ProductFormModal from '../components/admin/ProductFormModal';
 import BrandManager from '../components/admin/BrandManager';
 import { openInvoice } from '../utils/invoice';
 import ShippingPanel from '../components/admin/ShippingPanel';
+import OrderRefundBox from '../components/admin/OrderRefundBox';
+import CouponManager from '../components/admin/CouponManager';
+import ReturnsManager from '../components/admin/ReturnsManager';
 import type { Brand } from '../types/product';
 import { cn } from '../utils/cn';
 
@@ -329,6 +332,8 @@ const OwnerDashboard = () => {
     { id: 'categories', label: 'Categories', icon: FiLayers },
     { id: 'brands', label: 'Brands', icon: FiTag },
     { id: 'orders', label: 'Orders', icon: FiShoppingBag },
+    { id: 'returns', label: 'Returns', icon: FiRefreshCw },
+    { id: 'coupons', label: 'Coupons', icon: FiPercent },
     { id: 'customers', label: 'Customers', icon: FiUsers },
     { id: 'settings', label: 'Settings', icon: FiSettings },
   ];
@@ -594,6 +599,8 @@ const OwnerDashboard = () => {
                 </div>
               </motion.div>
             )}
+            {activeTab === 'returns' && (<motion.div key="returns" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><ReturnsManager /></motion.div>)}
+            {activeTab === 'coupons' && (<motion.div key="coupons" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><CouponManager /></motion.div>)}
             {activeTab === 'brands' && (<motion.div key="brands" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><BrandManager brands={brands} onChanged={fetchBrands} /></motion.div>)}
             {activeTab === 'customers' && (<motion.div key="customers" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="bg-brand-surface-alt/30 border border-brand-border rounded-brand-3xl p-4 sm:p-8 backdrop-blur-xl"><div className="flex items-center justify-between mb-8"><div><h3 className="text-xl sm:text-2xl font-black italic uppercase tracking-tighter">Customer Directory</h3><p className="text-[10px] text-brand-text-muted font-black uppercase tracking-widest mt-1">Found {customers.length} Users</p></div></div><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6">{customers.map((customer) => (<div key={customer.id} className="min-w-0 bg-brand-background/50 border border-brand-border rounded-brand-2xl p-4 sm:p-6 hover:border-brand-accent/30 transition-all group"><div className="flex items-center gap-4 mb-6"><div className="w-12 h-12 flex-shrink-0 bg-brand-accent/10 border border-brand-accent/20 rounded-full flex items-center justify-center text-brand-accent font-black text-lg">{customer.name?.charAt(0)}</div><div><h4 className="text-sm font-black uppercase text-brand-text-primary">{customer.name}</h4><p className="text-[10px] font-black uppercase text-brand-text-muted">{customer.role || 'CUSTOMER'}</p></div></div><div className="space-y-3"><div className="flex items-center gap-3 text-brand-text-muted"><FiMail className="w-3.5 h-3.5 flex-shrink-0" /> <span className="text-[10px] font-bold break-all">{customer.email}</span></div><div className="flex items-center gap-3 text-brand-text-muted"><FiPhone className="w-3.5 h-3.5" /> <span className="text-[10px] font-bold">{customer.phone || 'N/A'}</span></div></div><div className="mt-6 pt-6 border-t border-brand-border flex justify-between items-center"><div className="flex items-center gap-2"><FiShoppingBag className="w-3.5 h-3.5 text-brand-accent" /> <span className="text-[10px] font-black uppercase">{customer._count?.orders || 0} ORDERS</span></div><button onClick={() => setSelectedCustomer(customer)} className="py-2 text-[9px] font-black uppercase tracking-widest text-brand-accent flex items-center gap-1 group-hover:gap-2 transition-all">VIEW PROFILE <FiArrowRight /></button></div></div>))}</div></motion.div>)}
             {activeTab === 'orders' && (
@@ -886,6 +893,7 @@ const OwnerDashboard = () => {
               </div>
               
               <div className="flex-1 min-h-0 p-5 sm:p-8 sm:max-h-[60vh] overflow-y-auto space-y-6 sm:space-y-8 custom-scrollbar">
+                <OrderRefundBox order={selectedOrder} onChanged={fetchOrders} />
                 <ShippingPanel order={selectedOrder} onChanged={fetchOrders} />
 
                 {/* Order Items */}

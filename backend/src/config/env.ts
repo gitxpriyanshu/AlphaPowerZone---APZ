@@ -73,6 +73,16 @@ const envSchema = z.object({
   WA_TPL_ORDER_DELIVERED: z.string().optional(),
   WA_TPL_ORDER_CANCELLED: z.string().optional(),
   WA_TPL_LANGUAGE: z.string().default('en'),
+
+  /** Days after delivery during which customers can ask for a return/exchange. */
+  RETURN_WINDOW_DAYS: z.coerce.number().int().min(0).max(60).default(7),
+  /** Where returned parcels go (Shiprocket reverse pickup). Falls back to the seller/pickup details. */
+  RETURN_NAME: z.string().optional(),
+  RETURN_ADDRESS: z.string().optional(),
+  RETURN_CITY: z.string().optional(),
+  RETURN_STATE: z.string().optional(),
+  RETURN_PINCODE: z.string().regex(/^\d{6}$/).optional(),
+  RETURN_PHONE: z.string().optional(),
 });
 
 // Treat empty values (e.g. `SMTP_PORT=` copied from .env.example) as not set.
