@@ -53,6 +53,10 @@ import ShippingPanel from '../components/admin/ShippingPanel';
 import OrderRefundBox from '../components/admin/OrderRefundBox';
 import CouponManager from '../components/admin/CouponManager';
 import ReturnsManager from '../components/admin/ReturnsManager';
+import StaffManager from '../components/admin/StaffManager';
+import ActivityLog from '../components/admin/ActivityLog';
+import ChangePasswordModal from '../components/admin/ChangePasswordModal';
+import { useOwnerStore, type Permission } from '../store/ownerStore';
 import type { Brand } from '../types/product';
 import { cn } from '../utils/cn';
 
@@ -61,7 +65,11 @@ const OwnerDashboard = () => {
   const { logout } = useAuth();
   const { refreshGlobalData } = useData();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('overview');
+  // Role-aware dashboard: tabs and actions follow the logged-in staff member's permissions
+  // (the server enforces the same rules on every request).
+  const { owner: admin, can, updateOwner } = useOwnerStore();
+  const [activeTab, setActiveTab] = useState(() => (useOwnerStore.getState().can('reports') ? 'overview' : 'orders'));
+  const [changingPassword, setChangingPassword] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -99,29 +107,38 @@ const OwnerDashboard = () => {
   });
 
   useEffect(() => {
+    // Refresh role/permissions (an owner may have changed them since this login).
+    axiosInstance.get('/owners/me').then((r) => updateOwner(r.data.data)).catch(() => {});
     fetchInitialData();
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    if (admin?.mustChangePassword) return;
     if (activeTab === 'customers') fetchCustomers();
     if (activeTab === 'orders') fetchOrders();
     if (activeTab === 'products') fetchProducts();
     if (activeTab === 'categories') fetchCategories();
     if (activeTab === 'products' || activeTab === 'brands') fetchBrands();
-  }, [activeTab]);
+  }, [activeTab, admin?.mustChangePassword]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchInitialData = async () => {
+    // Nothing loads until a temporary password is replaced (the server refuses anyway).
+    if (useOwnerStore.getState().owner?.mustChangePassword) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
+      const reports = can('reports');
       const [overviewRes, productsRes, categoriesRes, revenueRes] = await Promise.all([
-        axiosInstance.get('/analytics/overview'),
+        reports ? axiosInstance.get('/analytics/overview') : Promise.resolve({ data: { data: null } }),
         axiosInstance.get('/products?limit=10'),
         axiosInstance.get('/products/categories'),
-        axiosInstance.get('/analytics/revenue?period=7d')
+        reports ? axiosInstance.get('/analytics/revenue?period=7d') : Promise.resolve({ data: { data: [] } }),
       ]);
       
       const m = overviewRes.data.data;
-      setMetrics(m);
+      if (m) setMetrics(m);
       setProducts(productsRes.data.data.products || []);
       setCategories(categoriesRes.data.data);
       
@@ -133,7 +150,7 @@ const OwnerDashboard = () => {
       }));
       setRevenueData(chartPoints);
     } catch (err) {
-      toast.error('Tactical Data Retrieval Failed');
+      toast.error('Could not load dashboard data');
     } finally {
       setLoading(false);
     }
@@ -326,29 +343,43 @@ const OwnerDashboard = () => {
     { id: 7, label: 'Total Orders', value: metrics?.totalOrders || '0', icon: FiShoppingBag, color: 'text-brand-accent', bg: 'bg-brand-accent/10' },
   ];
 
-  const navItems = [
-    { id: 'overview', label: 'Overview', icon: FiGrid },
-    { id: 'products', label: 'Products', icon: FiBox },
-    { id: 'categories', label: 'Categories', icon: FiLayers },
-    { id: 'brands', label: 'Brands', icon: FiTag },
-    { id: 'orders', label: 'Orders', icon: FiShoppingBag },
-    { id: 'returns', label: 'Returns', icon: FiRefreshCw },
-    { id: 'coupons', label: 'Coupons', icon: FiPercent },
-    { id: 'customers', label: 'Customers', icon: FiUsers },
-    { id: 'settings', label: 'Settings', icon: FiSettings },
+  const allNavItems: { id: string; label: string; icon: any; perm: Permission }[] = [
+    { id: 'overview', label: 'Overview', icon: FiGrid, perm: 'reports' },
+    { id: 'products', label: 'Products', icon: FiBox, perm: 'catalog' },
+    { id: 'categories', label: 'Categories', icon: FiLayers, perm: 'catalog' },
+    { id: 'brands', label: 'Brands', icon: FiTag, perm: 'catalog' },
+    { id: 'orders', label: 'Orders', icon: FiShoppingBag, perm: 'orders' },
+    { id: 'returns', label: 'Returns', icon: FiRefreshCw, perm: 'returns' },
+    { id: 'coupons', label: 'Coupons', icon: FiPercent, perm: 'coupons' },
+    { id: 'customers', label: 'Customers', icon: FiUsers, perm: 'customers' },
+    { id: 'staff', label: 'Staff', icon: FiUsers, perm: 'staff' },
+    { id: 'activity', label: 'Activity', icon: FiActivity, perm: 'staff' },
+    { id: 'settings', label: 'Settings', icon: FiSettings, perm: 'staff' },
   ];
+  const navItems = allNavItems.filter((i) => can(i.perm));
 
   // Shared by the desktop sidebar (lg+) and the mobile drawer (below lg).
   const renderSidebarContent = (showLabels: boolean, onNavigate?: () => void) => (
     <div className="flex flex-col h-full py-8">
       <div className="px-6 mb-12 flex items-center gap-4"><div className="w-10 h-10 bg-brand-accent rounded-brand-lg flex items-center justify-center shadow-brand-lg shadow-brand-accent/20"><span className="font-black italic text-brand-background text-xl">APZ</span></div>{showLabels && <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="font-black italic uppercase tracking-tighter text-xl">Owner Portal</motion.span>}</div>
       <nav className="flex-1 px-4 space-y-2 overflow-y-auto">{navItems.map((item) => (<button key={item.id} onClick={() => { setActiveTab(item.id); onNavigate?.(); }} className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-brand-xl transition-all duration-300 ${activeTab === item.id ? 'bg-brand-accent text-brand-background font-black shadow-brand-lg shadow-brand-accent/10' : 'text-brand-text-muted hover:bg-brand-surface-alt hover:text-brand-text-primary'}`}><item.icon className="w-5 h-5 flex-shrink-0" />{showLabels && <span className="text-xs uppercase tracking-widest font-black">{item.label}</span>}</button>))} </nav>
-      <div className="px-4 pt-4 border-t border-brand-border"><button onClick={handleLogout} className="w-full flex items-center gap-4 px-4 py-3.5 rounded-brand-xl text-brand-error hover:bg-brand-error/10 transition-all duration-300"><FiLogOut className="w-5 h-5" />{showLabels && <span className="text-xs uppercase tracking-widest font-black">Log Out</span>}</button></div>
+      <div className="px-4 pt-4 border-t border-brand-border">{showLabels && admin && (<div className="px-4 pb-3"><p className="text-xs font-black truncate">{admin.name}</p><p className="text-[10px] font-black uppercase tracking-widest text-brand-accent">{admin.roleLabel || 'Owner'}</p><button onClick={() => setChangingPassword(true)} className="mt-1 text-[10px] font-bold text-brand-text-muted underline">Change password</button></div>)}<button onClick={handleLogout} className="w-full flex items-center gap-4 px-4 py-3.5 rounded-brand-xl text-brand-error hover:bg-brand-error/10 transition-all duration-300"><FiLogOut className="w-5 h-5" />{showLabels && <span className="text-xs uppercase tracking-widest font-black">Log Out</span>}</button></div>
     </div>
   );
 
   return (
     <div className="min-h-screen bg-brand-background text-brand-text-primary flex font-sans selection:bg-brand-accent selection:text-brand-background">
+      {(admin?.mustChangePassword || changingPassword) && (
+        <ChangePasswordModal
+          forced={!!admin?.mustChangePassword}
+          onClose={() => setChangingPassword(false)}
+          onDone={() => {
+            updateOwner({ mustChangePassword: false });
+            setChangingPassword(false);
+            fetchInitialData();
+          }}
+        />
+      )}
       <motion.aside initial={false} animate={{ width: isSidebarOpen ? '280px' : '80px' }} className="fixed left-0 top-0 h-full bg-brand-surface-alt/50 backdrop-blur-2xl border-r border-brand-border z-50 overflow-hidden hidden lg:block">
         {renderSidebarContent(isSidebarOpen)}
       </motion.aside>
@@ -385,7 +416,7 @@ const OwnerDashboard = () => {
             </div>
             <div className="flex items-center gap-3 bg-brand-surface-alt/50 border border-brand-border rounded-full px-4 py-1.5 shadow-brand-sm">
               <div className="w-8 h-8 rounded-full bg-brand-accent/20 border border-brand-accent/30 flex items-center justify-center"><span className="text-brand-accent font-black text-xs">A</span></div>
-              <div className="hidden lg:block"><p className="text-[10px] font-black uppercase leading-none text-brand-text-primary">Administrator</p><p className="text-[9px] font-black uppercase text-brand-accent leading-none mt-1">Master Access</p></div>
+              <div className="hidden lg:block"><p className="text-[10px] font-black uppercase leading-none text-brand-text-primary">{admin?.name || 'Administrator'}</p><p className="text-[9px] font-black uppercase text-brand-accent leading-none mt-1">{admin?.roleLabel || 'Owner'}</p></div>
             </div>
           </div>
         </header>
@@ -599,6 +630,8 @@ const OwnerDashboard = () => {
                 </div>
               </motion.div>
             )}
+            {activeTab === 'staff' && (<motion.div key="staff" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><StaffManager /></motion.div>)}
+            {activeTab === 'activity' && (<motion.div key="activity" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><ActivityLog /></motion.div>)}
             {activeTab === 'returns' && (<motion.div key="returns" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><ReturnsManager /></motion.div>)}
             {activeTab === 'coupons' && (<motion.div key="coupons" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><CouponManager /></motion.div>)}
             {activeTab === 'brands' && (<motion.div key="brands" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}><BrandManager brands={brands} onChanged={fetchBrands} /></motion.div>)}
@@ -893,8 +926,8 @@ const OwnerDashboard = () => {
               </div>
               
               <div className="flex-1 min-h-0 p-5 sm:p-8 sm:max-h-[60vh] overflow-y-auto space-y-6 sm:space-y-8 custom-scrollbar">
-                <OrderRefundBox order={selectedOrder} onChanged={fetchOrders} />
-                <ShippingPanel order={selectedOrder} onChanged={fetchOrders} />
+                {can('refunds') && <OrderRefundBox order={selectedOrder} onChanged={fetchOrders} />}
+                {can('shipping') && <ShippingPanel order={selectedOrder} onChanged={fetchOrders} />}
 
                 {/* Order Items */}
                 <div className="space-y-4">

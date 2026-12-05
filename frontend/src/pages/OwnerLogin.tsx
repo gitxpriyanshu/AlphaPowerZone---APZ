@@ -19,7 +19,7 @@ const OwnerLogin = () => {
     try {
       const res = await loginOwner(email, password, secretKey);
       if (res.success) {
-        showToast("Owner Login successful!", "success");
+        showToast("Login successful!", "success");
         navigate("/owner/dashboard");
       } else {
         setError(res.message || "Login failed");
@@ -102,12 +102,11 @@ const OwnerLogin = () => {
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-black uppercase tracking-widest text-brand-accent ml-1 flex items-center gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-brand-accent animate-ping" />
-                    High-Level Passkey
+                    Owner passkey (owner only; staff leave empty)
                   </label>
                   <div className="relative group">
                     <input
                       type="password"
-                      required
                       placeholder="Enter Secure Passkey"
                       className="w-full bg-brand-background border-2 border-brand-border rounded-brand-xl px-5 py-3.5 text-sm font-black italic text-brand-accent focus:border-brand-accent outline-none transition-all placeholder:text-brand-accent/20 group-hover:border-brand-accent/30 shadow-[0_0_15px_rgba(200,169,110,0.05)]"
                       value={secretKey}

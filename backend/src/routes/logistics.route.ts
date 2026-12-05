@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
-import { verifyOwnerJWT } from '../middlewares/ownerAuth.middleware.js';
+import { adminWith } from '../middlewares/ownerAuth.middleware.js';
 import { publicRateLimiter } from '../middlewares/rateLimit.middleware.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
@@ -43,7 +43,7 @@ router.get(
   })
 );
 
-router.get('/status', verifyOwnerJWT, (_req, res) => {
+router.get('/status', ...adminWith('orders', 'shipping'), (_req, res) => {
   res.json(new ApiResponse(200, { configured: isShiprocketConfigured(), webhook: !!env.SHIPROCKET_WEBHOOK_TOKEN }, 'ok'));
 });
 
@@ -58,7 +58,7 @@ const shipSchema = z.object({
 /** POST /logistics/orders/:id/ship (owner) — book courier, pickup and label. */
 router.post(
   '/orders/:id/ship',
-  verifyOwnerJWT,
+  ...adminWith('shipping'),
   asyncHandler(async (req: Request, res: Response) => {
     const parsed = shipSchema.safeParse(req.body || {});
     if (!parsed.success) throw new ApiError(400, parsed.error.issues[0]?.message || 'Invalid package details');
@@ -69,7 +69,7 @@ router.post(
 
 router.post(
   '/orders/:id/cancel-shipment',
-  verifyOwnerJWT,
+  ...adminWith('shipping'),
   asyncHandler(async (req: Request, res: Response) => {
     await cancelShipment(req.params.id as string);
     return res.json(new ApiResponse(200, {}, 'Courier booking cancelled'));
@@ -78,7 +78,7 @@ router.post(
 
 router.post(
   '/orders/:id/refresh-tracking',
-  verifyOwnerJWT,
+  ...adminWith('shipping'),
   asyncHandler(async (req: Request, res: Response) => {
     const order = await refreshTracking(req.params.id as string);
     return res.json(new ApiResponse(200, order, 'Tracking updated'));

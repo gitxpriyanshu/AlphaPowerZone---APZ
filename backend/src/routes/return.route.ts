@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { verifyJWT } from '../middlewares/auth.middleware.js';
-import { verifyOwnerJWT } from '../middlewares/ownerAuth.middleware.js';
+import { adminWith } from '../middlewares/ownerAuth.middleware.js';
 import { userRateLimiter } from '../middlewares/rateLimit.middleware.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
@@ -26,22 +26,22 @@ const ok = (res: Response, data: unknown, message = 'ok') => res.json(new ApiRes
 /* ------------------------------- owner ------------------------------- */
 // Registered before the customer routes so /admin isn't read as an id.
 
-router.get('/admin', verifyOwnerJWT, asyncHandler(async (req: Request, res: Response) => ok(res, await listReturns(String(req.query.status || 'ALL')))));
+router.get('/admin', ...adminWith('returns'), asyncHandler(async (req: Request, res: Response) => ok(res, await listReturns(String(req.query.status || 'ALL')))));
 
 router.post(
   '/admin/:id/approve',
-  verifyOwnerJWT,
+  ...adminWith('returns'),
   asyncHandler(async (req: Request, res: Response) => {
     const amount = req.body?.refundAmount === undefined || req.body?.refundAmount === '' ? undefined : Number(req.body.refundAmount);
     if (amount !== undefined && !Number.isFinite(amount)) throw new ApiError(400, 'Refund amount must be a number');
     ok(res, await approveReturn(req.params.id as string, { refundAmount: amount, note: req.body?.note }), 'Approved');
   })
 );
-router.post('/admin/:id/reject', verifyOwnerJWT, asyncHandler(async (req: Request, res: Response) => ok(res, await rejectReturn(req.params.id as string, String(req.body?.note || '')), 'Rejected')));
-router.post('/admin/:id/pickup', verifyOwnerJWT, asyncHandler(async (req: Request, res: Response) => ok(res, await schedulePickup(req.params.id as string), 'Pickup booked')));
+router.post('/admin/:id/reject', ...adminWith('returns'), asyncHandler(async (req: Request, res: Response) => ok(res, await rejectReturn(req.params.id as string, String(req.body?.note || '')), 'Rejected')));
+router.post('/admin/:id/pickup', ...adminWith('returns'), asyncHandler(async (req: Request, res: Response) => ok(res, await schedulePickup(req.params.id as string), 'Pickup booked')));
 router.post(
   '/admin/:id/received',
-  verifyOwnerJWT,
+  ...adminWith('returns'),
   asyncHandler(async (req: Request, res: Response) => {
     const restock = Array.isArray(req.body?.restock) ? req.body.restock.map(String) : [];
     ok(res, await markReceived(req.params.id as string, restock), 'Marked as received');
@@ -54,7 +54,7 @@ const refundSchema = z.object({
 });
 router.post(
   '/admin/:id/refund',
-  verifyOwnerJWT,
+  ...adminWith('refunds'),
   asyncHandler(async (req: Request, res: Response) => {
     const p = refundSchema.safeParse(req.body || {});
     if (!p.success) throw new ApiError(400, p.error.issues[0]?.message || 'Invalid refund');

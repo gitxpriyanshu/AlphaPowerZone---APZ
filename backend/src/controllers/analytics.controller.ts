@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { analyticsService } from '../services/analytics.service.js';
+import { seesCosts } from '../middlewares/ownerAuth.middleware.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 
@@ -31,6 +32,8 @@ export const getCustomers = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const getAllOrders = asyncHandler(async (req: Request, res: Response) => {
-  const result = await analyticsService.getAllOrders();
+  const orders = await analyticsService.getAllOrders();
+  // Staff without the "costs" permission don't see buying prices on order lines.
+  const result = seesCosts(req) ? orders : orders.map((o) => ({ ...o, items: o.items.map(({ wholesalePrice: _c, ...i }) => i) }));
   return res.status(200).json(new ApiResponse(200, result, 'Orders fetched successfully'));
 });
