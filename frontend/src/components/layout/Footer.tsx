@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Mail, Phone, MapPin } from 'lucide-react';
 import { FiInstagram, FiTwitter, FiYoutube, FiFacebook } from 'react-icons/fi';
 import { BUSINESS } from '@constants/business';
+import InstallAppButton from '@components/ui/InstallAppButton';
 
 const Footer: React.FC = () => {
   const currentYear = new Date().getFullYear();
@@ -51,7 +52,7 @@ const Footer: React.FC = () => {
           {/* Brand Info */}
           <div className="lg:col-span-4 space-y-8">
             <Link to="/" className="flex items-center gap-6 mb-6 group">
-              <img src="/images/apz_logo.png" alt="APZ Wolf" className="w-20 h-auto object-contain transform group-hover:scale-110 transition-transform duration-500" />
+              <img src="/images/apz_logo_sm.png" alt="APZ Wolf" width="80" height="91" loading="lazy" className="w-20 h-auto object-contain transform group-hover:scale-110 transition-transform duration-500" />
               <div className="text-4xl xl:text-5xl font-black font-display italic uppercase tracking-tighter leading-[0.85]">
                 <span className="block text-brand-text-primary">Alpha</span>
                 <span className="block text-brand-accent">Power</span>
@@ -70,6 +71,7 @@ const Footer: React.FC = () => {
                 ))}
               </div>
             )}
+            <InstallAppButton className="max-w-xs" />
             <div className="space-y-3 pt-4">
               {BUSINESS.supportEmail && (
                 <a href={`mailto:${BUSINESS.supportEmail}`} className="flex items-center gap-3 text-xs text-brand-text-muted font-bold tracking-widest">

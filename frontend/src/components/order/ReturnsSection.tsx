@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { imgUrl } from '@utils/image';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { RotateCcw, X, Camera } from 'lucide-react';
@@ -189,7 +190,7 @@ const ReturnForm: React.FC<{ orderId: string; elig: any; onClose: () => void; on
             return (
               <div key={i.orderItemId} className={cn('border border-brand-border rounded-brand-md p-3 space-y-2', !ok && 'opacity-50')}>
                 <div className="flex items-center gap-3">
-                  {i.image && <img src={i.image} alt="" className="w-12 h-12 rounded object-cover" />}
+                  {i.image && <img src={imgUrl(i.image, 120)} alt="" width={48} height={48} loading="lazy" className="w-12 h-12 rounded object-cover" />}
                   <div className="flex-1 min-w-0 text-sm">
                     <p className="font-bold truncate">{i.name}</p>
                     <p className="text-xs text-brand-text-muted">

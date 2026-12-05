@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+Disallow: /owner
+Disallow: /admin
+Disallow: /cart
+Disallow: /checkout
+Disallow: /profile
+Disallow: /wishlist
+Disallow: /orders/
+Disallow: /cod-confirm/
+Disallow: /login
+Disallow: /register
+Disallow: /*?*search=
+
+# If you move to your own domain, change this line to https://<your-domain>/sitemap.xml
+Sitemap: https://alpha-power-zone-apz.vercel.app/sitemap.xml

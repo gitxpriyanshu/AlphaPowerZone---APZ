@@ -1,6 +1,8 @@
 import React, { useRef } from 'react';
+import { imgUrl } from '@utils/image';
 import { motion, useInView, useScroll, useTransform } from 'framer-motion';
-import { Helmet } from 'react-helmet-async';
+import SEO from '@components/layout/SEO';
+import { homeJsonLd } from '@utils/seo';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ShieldCheck, Truck, RefreshCw, Headphones, Mail, CheckCircle2, ChevronRight } from 'lucide-react';
 import Button from '@components/ui/Button';
@@ -52,10 +54,7 @@ const Home: React.FC = () => {
 
   return (
     <div className="overflow-hidden">
-      <Helmet>
-        <title>AlphaPowerZone | Engineered For Performance</title>
-        <meta name="description" content="Shop premium gym equipment, apparel, and supplements. Engineered for athletes who demand results." />
-      </Helmet>
+      <SEO path="/" jsonLd={homeJsonLd()} />
 
       {/* SECTION 1: HERO */}
       <section ref={heroRef} className="relative min-h-screen flex items-center pt-20 px-6 md:px-12 lg:px-24 overflow-hidden bg-brand-background">
@@ -136,7 +135,11 @@ const Home: React.FC = () => {
             <div className="relative aspect-square">
               <div className="absolute inset-0 bg-brand-accent/5 rounded-brand-xl rotate-3 scale-105" />
               <img 
-                src="https://images.unsplash.com/photo-1540497077202-7c8a3999166f?q=80&w=2070" 
+                src="https://images.unsplash.com/photo-1540497077202-7c8a3999166f?q=70&w=900&auto=format&fit=crop"
+                srcSet="https://images.unsplash.com/photo-1540497077202-7c8a3999166f?q=70&w=600&auto=format&fit=crop 600w, https://images.unsplash.com/photo-1540497077202-7c8a3999166f?q=70&w=900&auto=format&fit=crop 900w, https://images.unsplash.com/photo-1540497077202-7c8a3999166f?q=70&w=1300&auto=format&fit=crop 1300w"
+                sizes="40vw"
+                width={900}
+                height={900}
                 alt="Elite Athlete" 
                 className="w-full h-full object-cover rounded-brand-xl shadow-brand-xl relative z-10"
               />
@@ -184,7 +187,7 @@ const Home: React.FC = () => {
                 className="group relative h-[600px] rounded-brand-xl overflow-hidden cursor-pointer"
               >
                 <Link to={`/shop?category=${cat.slug}`}>
-                  <img src={cat.image || 'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?q=80&w=2070'} alt={cat.name} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
+                  <img src={cat.image ? imgUrl(cat.image, 900) : 'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?q=70&w=900&auto=format&fit=crop'} alt={cat.name} loading="lazy" decoding="async" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent transition-opacity duration-300 group-hover:opacity-90" />
                   <div className="absolute bottom-10 left-10 text-white">
                     <h3 className="text-3xl font-black font-display uppercase italic tracking-tighter mb-4">{cat.name}</h3>

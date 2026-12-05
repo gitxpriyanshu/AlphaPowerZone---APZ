@@ -1,4 +1,5 @@
 import React from 'react';
+import { imgUrl, imgSrcSet } from '@utils/image';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { cn } from '@utils/cn';
@@ -63,7 +64,13 @@ const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       {/* Image Wrapper */}
       <div className="relative aspect-[4/5] overflow-hidden bg-brand-surface-alt">
         <img
-          src={product.images[0] || '/images/placeholder.jpg'}
+          src={imgUrl(product.images[0], 480) || '/images/placeholder.jpg'}
+          srcSet={imgSrcSet(product.images[0], [320, 480, 720])}
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+          width={480}
+          height={600}
+          loading="lazy"
+          decoding="async"
           alt={product.name}
           className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
         />
