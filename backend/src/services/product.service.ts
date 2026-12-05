@@ -3,22 +3,138 @@ import { Prisma } from '@prisma/client';
 import { Audience } from '@prisma/client';
 import { stripProductCost } from '../utils/sanitize.js';
 import { OPTION_FIELDS } from './variant.service.js';
+import { normalize, ensureSearchText } from './searchIndex.service.js';
 
-/** Words of a search, e.g. "Whey  protein 1kg" → ["whey", "protein", "1kg"]. */
-const searchWords = (q: string) =>
-  q.toLowerCase().replace(/[^\p{L}\p{N}\s.-]/gu, ' ').split(/\s+/).filter((w) => w.length > 0).slice(0, 6);
+/**
+ * Words people use for the same thing. Keys and values are in search form (see `normalize`,
+ * singular). A search word matches if it or any of these appears.
+ */
+const SYNONYMS: Record<string, string[]> = {
+  tee: ['tshirt'],
+  tshirt: ['tee'],
+  sneaker: ['shoe'],
+  trainer: ['shoe'],
+  slipper: ['slider', 'slide', 'flipflop'],
+  slide: ['slider', 'slipper'],
+  slider: ['slide', 'slipper'],
+  flipflop: ['slipper', 'slider'],
+  chappal: ['slipper', 'slider'],
+  jogger: ['trackpant'],
+  trackpant: ['jogger'],
+  hoodie: ['sweatshirt'],
+  sweatshirt: ['hoodie'],
+  vest: ['tank'],
+  tank: ['vest'],
+  multivitamin: ['vitamin'],
+  fishoil: ['omega'],
+  omega: ['fishoil'],
+  dumbell: ['dumbbell'],
+  preworkout: ['energy'],
+};
 
-/** Every word must appear somewhere: name, brand, category, tags or description. */
+/** "shoes" → "shoe", "bcaas" → "bcaa", "boxes" → "box"; short words and "glass" stay. */
+const singular = (w: string) => {
+  if (w.length <= 3 || /\d/.test(w) || w.endsWith('ss') || w.endsWith('us')) return w;
+  if (/(x|ch|sh)es$/.test(w)) return w.slice(0, -2);
+  if (w.endsWith('ies') && w.length > 4) return `${w.slice(0, -3)}y`;
+  return w.endsWith('s') ? w.slice(0, -1) : w;
+};
+
+/** Words of a search, e.g. "Whey  Protein 1kg" → ["whey", "protein", "1kg"]; "t shirt" → ["tshirt"]. */
+const searchWords = (q: string) => {
+  const parts = normalize(String(q || '').slice(0, 100)).split(' ').filter(Boolean);
+  const words: string[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    // A lone letter belongs to the next word: "t shirt" → "tshirt".
+    if (parts[i].length === 1 && /\p{L}/u.test(parts[i]) && parts[i + 1]) {
+      words.push(parts[i] + parts[++i]);
+    } else words.push(parts[i]);
+  }
+  return words.slice(0, 6);
+};
+
+/** Each word with the spellings that count as a match for it. */
+const searchTerms = (words: string[]) =>
+  words.map((w) => {
+    const one = singular(w);
+    return [...new Set([one, ...(SYNONYMS[one] || [])])];
+  });
+
+/** Every word (or one of its synonyms) must appear in the product's search text. */
 const searchWhere = (words: string[]): Prisma.ProductWhereInput[] =>
-  words.map((w) => ({
-    OR: [
-      { name: { contains: w, mode: 'insensitive' } },
-      { brand: { name: { contains: w, mode: 'insensitive' } } },
-      { category: { name: { contains: w, mode: 'insensitive' } } },
-      { tags: { has: w } },
-      { description: { contains: w, mode: 'insensitive' } },
-    ],
-  }));
+  searchTerms(words).map((alts) => ({ OR: alts.map((a) => ({ searchText: { contains: a } })) }));
+
+type Candidate = {
+  id: string;
+  name: string;
+  stock: number;
+  avgRating: number;
+  reviewCount: number;
+  createdAt: Date;
+  tags: string[];
+  brand: { name: string } | null;
+  category: { name: string } | null;
+};
+
+/** Starts a word in `text` ("whey protein" has "prot" at a word start). */
+const atWordStart = (text: string, w: string) => text.startsWith(w) || text.includes(` ${w}`);
+
+/**
+ * How well a product matches. Name matches count most (whole name, then start of the name, then a
+ * word in it), then brand and category, then tags/options/description. In-stock and well-reviewed
+ * items win ties.
+ */
+const relevance = (p: Candidate, words: string[]) => {
+  const name = normalize(p.name);
+  const brand = normalize(p.brand?.name || '');
+  const category = normalize(p.category?.name || '');
+  const tags = normalize(p.tags.join(' '));
+  const phrase = words.join(' ');
+  let score = 0;
+  if (name === phrase) score += 80;
+  else if (name.startsWith(phrase)) score += 40;
+  else if (words.length > 1 && name.includes(phrase)) score += 20;
+  if (brand && brand === phrase) score += 30;
+  if (category && singular(category) === singular(phrase)) score += 25;
+  for (const alts of searchTerms(words)) {
+    let best = 2; // matched somewhere (description, colour...)
+    for (const a of alts) {
+      const exact = a === alts[0] ? 1 : 0.8; // synonyms count a bit less
+      if (atWordStart(name, a)) best = Math.max(best, 30 * exact);
+      else if (name.includes(a)) best = Math.max(best, 18 * exact);
+      else if (atWordStart(brand, a) || atWordStart(category, a)) best = Math.max(best, 14 * exact);
+      else if (tags.includes(a)) best = Math.max(best, 8 * exact);
+    }
+    score += best;
+  }
+  if (p.stock > 0) score += 10;
+  score += Math.min(5, p.avgRating) + Math.min(6, Math.log2(1 + p.reviewCount));
+  return score;
+};
+
+/** Ranking looks at this many matches at most (newest first beyond that). */
+const MAX_RANKED = 3000;
+const SUGGEST_RANKED = 1000;
+
+/** Ids of matching products, best match first, and how many matched in all. */
+const rankedIds = async (where: Prisma.ProductWhereInput, words: string[], max = MAX_RANKED) => {
+  const rows = await prisma.product.findMany({
+    where,
+    select: {
+      id: true, name: true, stock: true, avgRating: true, reviewCount: true, createdAt: true, tags: true,
+      brand: { select: { name: true } },
+      category: { select: { name: true } },
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    take: max,
+  });
+  const ids = rows
+    .map((r) => ({ id: r.id, score: relevance(r, words), at: r.createdAt.getTime() }))
+    .sort((a, b) => b.score - a.score || b.at - a.at || (a.id < b.id ? -1 : 1))
+    .map((r) => r.id);
+  const total = rows.length < max ? rows.length : await prisma.product.count({ where });
+  return { ids, total };
+};
 
 /** Edit distance, giving up early once it is above `max`. */
 const distance = (a: string, b: string, max: number) => {
@@ -49,7 +165,7 @@ const catalogWords = async () => {
   const set = new Set<string>();
   for (const r of rows) {
     for (const text of [r.name, r.brand?.name, r.category?.name, ...r.tags]) {
-      for (const w of searchWords(text || '')) if (w.length >= 3 && !/^\d/.test(w)) set.add(w);
+      for (const w of searchWords(text || '')) if (w.length >= 3 && !/^\d/.test(w)) set.add(singular(w));
     }
   }
   vocab = { words: [...set], at: Date.now() };
@@ -65,7 +181,7 @@ const correctSearch = async (words: string[]) => {
   const knownSet = new Set(known);
   let changed = false;
   const fixed = words.map((w) => {
-    if (w.length < 3 || knownSet.has(w) || known.some((k) => k.startsWith(w))) return w;
+    if (w.length < 3 || /\d/.test(w) || knownSet.has(singular(w)) || SYNONYMS[singular(w)] || known.some((k) => k.startsWith(w))) return w;
     const max = w.length <= 4 ? 1 : 2;
     let best: string | null = null;
     let bestD = max + 1;
@@ -80,6 +196,22 @@ const correctSearch = async (words: string[]) => {
 };
 
 const csv = (v?: string) => (v ? String(v).split(',').map((s) => s.trim()).filter(Boolean).slice(0, 30) : []);
+
+/** Brands and categories that have products on sale (for suggestions), cached for a minute. */
+let named: { at: number; brands: { name: string; slug: string }[]; categories: { name: string; slug: string }[] } | null = null;
+const brandsAndCategories = async () => {
+  if (named && Date.now() - named.at < 60_000) return named;
+  const [brands, categories] = await Promise.all([
+    prisma.brand.findMany({ where: { isActive: true, products: { some: { isActive: true } } }, select: { name: true, slug: true }, take: 2000 }),
+    prisma.category.findMany({
+      where: { OR: [{ products: { some: { isActive: true } } }, { children: { some: { products: { some: { isActive: true } } } } }] },
+      select: { name: true, slug: true },
+      take: 500,
+    }),
+  ]);
+  named = { at: Date.now(), brands, categories };
+  return named;
+};
 
 interface ProductQuery {
   search?: string;
@@ -211,23 +343,27 @@ export const productService = {
     // Stable order across pages when many products tie.
     const orderByList: Prisma.ProductOrderByWithRelationInput[] = [orderBy, { createdAt: 'desc' }, { id: 'asc' }];
 
-    const run = (w: Prisma.ProductWhereInput) =>
-      Promise.all([
-        prisma.product.findMany({
-          where: w,
-          include: {
-            category: true,
-            brand: { select: { id: true, name: true, slug: true, logo: true } },
-            variants: { where: isOwner ? {} : { isActive: true }, orderBy: { position: 'asc' } },
-          },
-          orderBy: orderByList,
-          skip,
-          take,
-        }),
-        prisma.product.count({ where: w }),
-      ]);
+    const include = {
+      category: true,
+      brand: { select: { id: true, name: true, slug: true, logo: true } },
+      variants: { where: isOwner ? {} : { isActive: true }, orderBy: { position: 'asc' as const } },
+    };
+    // A search with no other sort chosen is sorted by best match.
+    const byRelevance = words.length > 0 && (!sort || sort === 'relevance');
+    if (words.length) await ensureSearchText();
 
-    let [products, total] = await run(where);
+    const run = async (w: Prisma.ProductWhereInput, terms: string[]) => {
+      if (!byRelevance) {
+        return Promise.all([prisma.product.findMany({ where: w, include, orderBy: orderByList, skip, take }), prisma.product.count({ where: w })]);
+      }
+      const { ids, total } = await rankedIds(w, terms);
+      const pageIds = ids.slice(skip, skip + take);
+      const rows = pageIds.length ? await prisma.product.findMany({ where: { id: { in: pageIds } }, include }) : [];
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      return [pageIds.map((id) => byId.get(id)!).filter(Boolean), total] as const;
+    };
+
+    let [products, total] = await run(where, words);
 
     // Nothing found? Try again with spelling fixed ("protien" → "protein"), like big stores do.
     let correctedSearch: string | undefined;
@@ -235,7 +371,7 @@ export const productService = {
       const fixed = await correctSearch(words).catch(() => null);
       if (fixed) {
         const retry = { ...where, AND: [...AND, ...searchWhere(fixed)] };
-        [products, total] = await run(retry);
+        [products, total] = await run(retry, fixed);
         if (total) correctedSearch = fixed.join(' ');
       }
     }
@@ -248,6 +384,57 @@ export const productService = {
       page: pageNum,
       totalPages,
       hasNext: pageNum < totalPages,
+      ...(correctedSearch && { correctedSearch }),
+    };
+  },
+
+  /**
+   * Search-box suggestions as the shopper types: the 6 best products (small fields only) plus
+   * matching brands and categories. Spelling is fixed when nothing matches.
+   */
+  suggest: async (q: string) => {
+    const words = searchWords(q);
+    if (!words.length) return { products: [], brands: [], categories: [], total: 0 };
+    await ensureSearchText();
+
+    let terms = words;
+    // Suggestions only need the top few, so they rank fewer matches (faster on every key press).
+    let { ids, total } = await rankedIds({ isActive: true, AND: searchWhere(words) }, words, SUGGEST_RANKED);
+    let correctedSearch: string | undefined;
+    if (!total) {
+      const fixed = await correctSearch(words).catch(() => null);
+      if (fixed) {
+        ({ ids, total } = await rankedIds({ isActive: true, AND: searchWhere(fixed) }, fixed, SUGGEST_RANKED));
+        if (total) [terms, correctedSearch] = [fixed, fixed.join(' ')];
+      }
+    }
+
+    const top = ids.slice(0, 6);
+    const [rows, { brands, categories }] = await Promise.all([
+      top.length
+        ? prisma.product.findMany({
+            where: { id: { in: top } },
+            select: { id: true, name: true, slug: true, images: true, price: true, comparePrice: true, stock: true, brand: { select: { name: true } } },
+          })
+        : Promise.resolve([]),
+      brandsAndCategories(),
+    ]);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const alts = searchTerms(terms).flat();
+    const hits = <T extends { name: string }>(list: T[]) =>
+      list.filter((x) => {
+        const n = normalize(x.name);
+        return alts.some((a) => atWordStart(n, a) || singular(n) === a);
+      }).slice(0, 3);
+
+    return {
+      products: top
+        .map((id) => byId.get(id))
+        .filter(Boolean)
+        .map(({ images, ...p }: any) => ({ ...p, image: images.find((i: string) => !i.startsWith('data:')) || null })),
+      brands: hits(brands),
+      categories: hits(categories),
+      total,
       ...(correctedSearch && { correctedSearch }),
     };
   },

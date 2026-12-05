@@ -55,7 +55,12 @@ const Shop: React.FC = () => {
   const debouncedSearch = useDebounce(searchTerm, 300);
 
   const category = categoryParam || searchParams.get('category') || '';
-  const sort = searchParams.get('sort') || 'newest';
+  // Searches are sorted by best match unless the shopper picks another order.
+  const hasSearch = !!searchParams.get('search');
+  const defaultSort = hasSearch ? 'relevance' : 'newest';
+  const sortParam = searchParams.get('sort');
+  const sort = sortParam && (hasSearch || sortParam !== 'relevance') ? sortParam : defaultSort;
+  const sorts = hasSearch ? [{ value: 'relevance', label: 'Best match' }, ...SORTS] : SORTS;
   const page = Math.max(1, parseInt(searchParams.get('page') || '1') || 1);
   const inStock = searchParams.get('inStock') === 'true';
   const minPrice = searchParams.get('minPrice') || '';
@@ -348,11 +353,11 @@ const Shop: React.FC = () => {
 
                 <select
                   value={sort}
-                  onChange={(e) => update({ sort: e.target.value === 'newest' ? null : e.target.value })}
+                  onChange={(e) => update({ sort: e.target.value === defaultSort ? null : e.target.value })}
                   aria-label="Sort products"
                   className="bg-white border border-brand-border rounded-brand-md px-3 py-2 text-sm font-bold outline-none focus:border-brand-accent"
                 >
-                  {SORTS.map((s) => (
+                  {sorts.map((s) => (
                     <option key={s.value} value={s.value}>{s.label}</option>
                   ))}
                 </select>

@@ -10,6 +10,7 @@ const router = Router();
 router.use(clearPublicCacheOnWrite);
 
 router.get('/', optionalOwner, publicCache, productController.getProducts);
+router.get('/suggest', publicCache, productController.suggestProducts);
 router.get('/categories', publicCache, productController.getCategories);
 router.get('/facets', publicCache, productController.getFacets);
 router.get('/brands', optionalOwner, publicCache, productController.getBrands);
