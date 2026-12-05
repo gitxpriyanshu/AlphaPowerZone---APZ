@@ -40,8 +40,39 @@ const Checkout: React.FC = () => {
   const [newAddress, setNewAddress] = useState({ name: '', phone: '', line1: '', line2: '', pincode: '', city: '', state: '', isDefault: false });
 
   const subtotal = getTotal();
-  const shipping = subtotal > BUSINESS.policy.freeShippingAbove ? 0 : BUSINESS.policy.shippingFee;
-  const total = subtotal + shipping;
+  // Coupon: checked and priced by the server (/payments/quote); cleared whenever the cart changes.
+  const [couponInput, setCouponInput] = useState('');
+  const [coupon, setCoupon] = useState<{ code: string; description?: string | null; discount: number } | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const cartKey = items.map((i) => `${i.product.id}:${i.variant?.id}:${i.quantity}`).join('|');
+  useEffect(() => setCoupon(null), [cartKey]);
+  const couponDiscount = coupon?.discount || 0;
+  const shipping = subtotal - couponDiscount > BUSINESS.policy.freeShippingAbove ? 0 : BUSINESS.policy.shippingFee;
+  const total = Math.round((subtotal - couponDiscount + shipping) * 100) / 100;
+
+  const applyCoupon = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const code = couponInput.trim();
+    if (!code) return;
+    setCouponBusy(true);
+    try {
+      const { data } = await axiosInstance.post('/payments/quote', {
+        couponCode: code,
+        cartItems: items.map((i) => ({ productId: i.product.id, variantId: i.variant?.id, qty: i.quantity })),
+      });
+      if (data.data.couponError) {
+        toast.error(data.data.couponError);
+        setCoupon(null);
+      } else {
+        setCoupon({ code: data.data.coupon.code, description: data.data.coupon.description, discount: data.data.discount });
+        toast.success(`${data.data.coupon.code} applied: you save ₹${data.data.discount.toLocaleString('en-IN')}`);
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Could not apply the coupon');
+    } finally {
+      setCouponBusy(false);
+    }
+  };
   const totalDiscount = items.reduce((acc, item) => {
     const mrp = item.variant ? item.variant.comparePrice : item.product.comparePrice;
     const price = linePrice(item);
@@ -147,6 +178,7 @@ const Checkout: React.FC = () => {
       })),
       addressId: selectedAddressId,
       notifyWhatsapp,
+      couponCode: coupon?.code,
     };
 
     if (paymentMethod === 'razorpay') {
@@ -499,6 +531,30 @@ const Checkout: React.FC = () => {
                   ))}
                 </div>
 
+                {coupon ? (
+                  <div className="flex items-center justify-between gap-3 mb-4 p-3 rounded-brand-md bg-emerald-500/10 text-sm">
+                    <span className="font-bold text-emerald-700">
+                      {coupon.code} applied{coupon.description ? ` · ${coupon.description}` : ''}
+                    </span>
+                    <button type="button" onClick={() => setCoupon(null)} className="text-xs font-black uppercase text-brand-text-muted underline">
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={applyCoupon} className="flex gap-2 mb-4">
+                    <input
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      placeholder="Coupon code"
+                      aria-label="Coupon code"
+                      className="flex-1 min-w-0 bg-white border border-brand-border rounded-brand-md px-3 py-2 text-sm font-mono uppercase outline-none focus:border-brand-accent"
+                    />
+                    <button type="submit" disabled={couponBusy || !couponInput.trim()} className="px-4 rounded-brand-md bg-brand-text-primary text-white text-xs font-black uppercase tracking-widest disabled:opacity-50">
+                      {couponBusy ? '…' : 'Apply'}
+                    </button>
+                  </form>
+                )}
+
                 <div className="space-y-3 pt-6 border-t border-brand-border">
                   <div className="flex justify-between text-sm text-brand-text-secondary">
                     <span>Subtotal</span>
@@ -506,8 +562,14 @@ const Checkout: React.FC = () => {
                   </div>
                   {totalDiscount > 0 && (
                     <div className="flex justify-between text-sm text-emerald-500 font-bold">
-                      <span>Discount Saved</span>
-                      <span className="font-mono">-₹{totalDiscount.toFixed(2)}</span>
+                      <span>You save on MRP (already in price)</span>
+                      <span className="font-mono">₹{totalDiscount.toFixed(2)}</span>
+                    </div>
+                  )}
+                  {couponDiscount > 0 && (
+                    <div className="flex justify-between text-sm text-emerald-600 font-bold">
+                      <span>Coupon ({coupon?.code})</span>
+                      <span className="font-mono">-₹{couponDiscount.toFixed(2)}</span>
                     </div>
                   )}
                   <div className="flex justify-between text-sm text-brand-text-secondary">

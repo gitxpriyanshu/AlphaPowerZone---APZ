@@ -56,7 +56,13 @@ export const createRefund = async (input: RefundInput) => {
         receipt: `refund_${order.id}`.slice(0, 40),
       } as any);
     } catch (e: any) {
-      const msg = e?.error?.description || e?.message || 'refund failed';
+      const msg =
+        e?.error?.description ||
+        (e?.statusCode === 404
+          ? "payment not found (is it from the other Razorpay mode, test vs live, or another account?)"
+          : e?.statusCode === 400
+          ? 'refund not allowed for this payment (already fully refunded, or too old)'
+          : e?.message || `HTTP ${e?.statusCode ?? 'error'}`);
       throw new ApiError(502, `Razorpay: ${msg}`);
     }
     return prisma.refund.create({

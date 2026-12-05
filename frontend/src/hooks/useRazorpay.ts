@@ -15,6 +15,7 @@ interface PaymentOptions {
   cartItems: { productId: string; variantId?: string; qty: number }[];
   addressId: string;
   notifyWhatsapp?: boolean;
+  couponCode?: string;
 }
 
 declare global {
