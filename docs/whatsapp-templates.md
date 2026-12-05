@@ -78,6 +78,16 @@ Reply STOP to stop these messages.
 
 1 first name · 2 number of items · 3 cart total (e.g. ₹2,499) · 4 cart link
 
+### Back in stock (Utility category) → `WA_TPL_BACK_IN_STOCK`
+
+Sent once, only to a customer who pressed **Notify me** on an out-of-stock item and typed their WhatsApp number.
+
+```text
+Good news: {{1}} is back in stock at APZ. Stock is limited, order here: {{2}}
+```
+
+1 product name with option (e.g. "Running Shoe, Size 9") · 2 product link
+
 ## Settings summary
 
 | Setting | What |

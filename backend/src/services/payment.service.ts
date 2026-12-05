@@ -11,6 +11,7 @@ import { assignInvoiceNumber } from './invoice.service.js';
 import { evaluateCoupon, allocateDiscount } from './coupon.service.js';
 import { notifyOrder } from './notification.service.js';
 import { markCartRecovered } from './cartReminder.service.js';
+import { markStockAlertsOrdered } from './stockAlert.service.js';
 
 /** Shipping rules (TODO: make these editable from the owner dashboard). */
 export const FREE_SHIPPING_THRESHOLD = 999;
@@ -243,6 +244,7 @@ export const finalizePaidOrder = async (orderId: string, razorpayPaymentId: stri
     notifyOrder(orderId, 'ORDER_CONFIRMED');
     // Online orders count as recovered carts only once paid.
     void markCartRecovered(result.order.userId, orderId);
+    void markStockAlertsOrdered(orderId);
   }
   return result;
 };

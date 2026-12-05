@@ -5,6 +5,8 @@ export interface User {
   name: string;
   email: string;
   phone?: string;
+  /** Verified mobile (10 digits), if the customer added one */
+  mobile?: string | null;
   avatar?: string;
   addresses?: Address[];
   role: 'user' | 'admin' | 'owner';

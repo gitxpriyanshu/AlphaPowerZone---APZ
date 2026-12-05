@@ -35,6 +35,7 @@ model User {
   fitnessProfile     FitnessProfile?
   orders             Order[]
   reviews            Review[]
+  stockAlerts        StockAlert[]
   wishlist           WishlistItem[]
 }
 
@@ -102,33 +103,34 @@ model Product {
 /// One buyable option of a product: a size, colour, flavour and/or weight with its own price and stock.
 /// Simple products have a single variant with no options.
 model ProductVariant {
-  id             String      @id @default(cuid())
+  id             String       @id @default(cuid())
   productId      String
-  sku            String?     @unique
+  sku            String?      @unique
   size           String?
   color          String?
   flavor         String?
   weight         String?
   /// Normalised options ("size=9|color=black"), unique per product
-  optionKey      String      @default("")
+  optionKey      String       @default("")
   price          Float
   comparePrice   Float?
-  wholesalePrice Float       @default(0)
-  stock          Int         @default(0)
+  wholesalePrice Float        @default(0)
+  stock          Int          @default(0)
   images         String[]
-  isActive       Boolean     @default(true)
-  position       Int         @default(0)
+  isActive       Boolean      @default(true)
+  position       Int          @default(0)
   /// Best-before date of the stock on hand (supplements); null for items that don't expire
-  expiryDate     DateTime?   @db.Date
+  expiryDate     DateTime?    @db.Date
   /// Batch / lot number printed on the pack
   batchNo        String?
   /// Hidden automatically because the stock is too close to expiry; cleared when a new expiry is saved
-  expiryHidden   Boolean     @default(false)
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
-  product        Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  expiryHidden   Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  product        Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
   orderItems     OrderItem[]
   cartItems      CartItem[]
+  stockAlerts    StockAlert[]
 
   @@unique([productId, optionKey])
   @@index([productId])
@@ -625,4 +627,34 @@ model CouponRedemption {
 
   @@index([couponId])
   @@index([userId])
+}
+
+/// "Notify me when back in stock": one request per customer contact per variant.
+/// Sent once (email, plus WhatsApp if a number was given) when the variant is back on sale.
+model StockAlert {
+  id         String         @id @default(cuid())
+  variantId  String
+  /// Logged-in customer who asked (null for guests)
+  userId     String?
+  /// Lower-cased email address to notify
+  email      String?
+  /// 10-digit mobile for WhatsApp (optional)
+  mobile     String?
+  createdAt  DateTime       @default(now())
+  /// When the "back in stock" message went out (null = still waiting)
+  notifiedAt DateTime?
+  /// Channels that actually went out: "email", "whatsapp"
+  channels   String[]
+  /// Failed sending attempts (given up after 3)
+  attempts   Int            @default(0)
+  /// Order placed for this item within 7 days of the alert
+  orderId    String?
+  variant    ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  user       User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([variantId, email])
+  @@unique([variantId, mobile])
+  @@index([notifiedAt, variantId])
+  @@index([userId])
+  @@index([email])
 }

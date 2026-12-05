@@ -2,6 +2,7 @@ import { Router } from 'express';
 import * as productController from '../controllers/product.controller.js';
 import { adminWith, optionalOwner } from '../middlewares/ownerAuth.middleware.js';
 import { publicCache, clearPublicCacheOnWrite } from '../middlewares/publicCache.middleware.js';
+import { getStockAlertReport } from '../controllers/stockAlert.controller.js';
 
 const router = Router();
 
@@ -17,6 +18,7 @@ router.put('/brands/:id', ...adminWith('catalog'), productController.updateBrand
 router.delete('/brands/:id', ...adminWith('catalog'), productController.deleteBrand);
 // Expiry watch and bulk CSV (static paths must come before /:slug).
 router.get('/expiry-report', ...adminWith('catalog'), productController.getExpiryReport);
+router.get('/stock-alerts', ...adminWith('catalog'), getStockAlertReport);
 router.get('/export.csv', ...adminWith('catalog'), productController.exportProductsCsv);
 router.post('/import', ...adminWith('catalog'), productController.importProductsCsv);
 router.get('/:slug', optionalOwner, publicCache, productController.getProductBySlug);
