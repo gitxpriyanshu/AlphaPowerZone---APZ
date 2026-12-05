@@ -9,6 +9,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { syncProductSummary, variantLabelOf } from './variant.service.js';
 import { assignInvoiceNumber } from './invoice.service.js';
 import { evaluateCoupon, allocateDiscount } from './coupon.service.js';
+import { applyCombos, activeCombosFor } from './combo.service.js';
 import { notifyOrder } from './notification.service.js';
 import { markCartRecovered } from './cartReminder.service.js';
 import { markStockAlertsOrdered } from './stockAlert.service.js';
@@ -65,7 +66,7 @@ export type PricedItem = {
   qty: number;
   price: number;
   wholesalePrice: number;
-  /** Coupon discount on this line (rupees, whole line) */
+  /** Combo + coupon discount on this line (rupees, whole line) */
   discount: number;
 };
 
@@ -135,24 +136,47 @@ export const priceItems = async (cartItems: CartInput) => {
 };
 
 /**
- * Price a cart for checkout: lines, coupon discount (split across lines for the GST invoice),
- * shipping (free above the threshold, measured after the discount) and total.
+ * Price a cart for checkout: lines, combo savings, coupon discount (checked against the total
+ * after combos), both split across lines for the GST invoice, shipping (free above the
+ * threshold, measured after discounts) and total. `discount` is combo + coupon.
  */
 export const priceWithCoupon = async (userId: string, cartItems: CartInput, couponCode?: string | null) => {
   const priced = await priceItems(cartItems);
-  let discount = 0;
+  const round = (n: number) => Math.round(n * 100) / 100;
+
+  const combo = applyCombos(priced.items, await activeCombosFor([...new Set(priced.items.map((i) => i.productId))]));
+  let items = priced.items.map((item, idx) => ({ ...item, discount: combo.lineDiscount[idx] }));
+  const afterCombo = round(priced.subtotal - combo.comboDiscount);
+
+  let couponDiscount = 0;
   let coupon: { id: string; code: string; description: string | null } | null = null;
-  let items = priced.items;
   if (couponCode && couponCode.trim()) {
-    const res = await evaluateCoupon(couponCode, userId, priced.subtotal);
-    discount = res.discount;
+    const res = await evaluateCoupon(couponCode, userId, afterCombo);
+    couponDiscount = res.discount;
     coupon = { id: res.coupon.id, code: res.coupon.code, description: res.coupon.description };
-    items = allocateDiscount(priced.items, discount);
+    // Split the coupon by what each line costs after its combo saving.
+    const shares = allocateDiscount(
+      items.map((i) => ({ price: (i.price * i.qty - i.discount) / i.qty, qty: i.qty })),
+      couponDiscount
+    );
+    items = items.map((item, idx) => ({ ...item, discount: round(item.discount + shares[idx].discount) }));
   }
-  const afterDiscount = Math.round((priced.subtotal - discount) * 100) / 100;
+  const discount = round(combo.comboDiscount + couponDiscount);
+  const afterDiscount = round(priced.subtotal - discount);
   const shipping = afterDiscount > FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
-  const total = Math.round((afterDiscount + shipping) * 100) / 100;
-  return { items, subtotal: priced.subtotal, discount, shipping, total, coupon, weightGrams: priced.weightGrams };
+  const total = round(afterDiscount + shipping);
+  return {
+    items,
+    subtotal: priced.subtotal,
+    discount,
+    comboDiscount: combo.comboDiscount,
+    couponDiscount,
+    combos: combo.applied,
+    shipping,
+    total,
+    coupon,
+    weightGrams: priced.weightGrams,
+  };
 };
 
 export const priceCart = async (userId: string, addressId: string, cartItems: CartInput, couponCode?: string | null) => {

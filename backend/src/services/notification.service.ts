@@ -62,7 +62,8 @@ ${o.items
     (i) => `<tr style="border-bottom:1px solid #eee"><td>${esc(i.product.name)}${i.variantLabel ? `<br><span style="color:#777;font-size:12px">${esc(i.variantLabel)}</span>` : ''}</td><td align="right" style="white-space:nowrap">${i.qty} × ${rs(i.price)}</td></tr>`
   )
   .join('')}
-${o.discount > 0 ? `<tr><td>Coupon${o.couponCode ? ` (${esc(o.couponCode)})` : ''}</td><td align="right">-${rs(o.discount)}</td></tr>` : ''}
+${o.comboDiscount > 0 ? `<tr><td>Combo savings</td><td align="right">-${rs(o.comboDiscount)}</td></tr>` : ''}
+${o.discount - o.comboDiscount > 0.004 ? `<tr><td>Coupon${o.couponCode ? ` (${esc(o.couponCode)})` : ''}</td><td align="right">-${rs(Math.round((o.discount - o.comboDiscount) * 100) / 100)}</td></tr>` : ''}
 <tr><td>Shipping</td><td align="right">${o.shipping ? rs(o.shipping) : 'Free'}</td></tr>
 <tr><td><b>Total</b></td><td align="right"><b>${rs(o.total)}</b></td></tr></table>`;
 

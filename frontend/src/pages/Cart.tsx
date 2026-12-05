@@ -11,6 +11,9 @@ import { useUIStore } from '@store/uiStore';
 import { useAuthStore } from '@store/authStore';
 import Button from '@components/ui/Button';
 import toast from 'react-hot-toast';
+import { useComboCheck } from '@hooks/useComboCheck';
+import ComboNudges from '@components/cart/ComboNudges';
+import RecentlyViewed from '@components/product/RecentlyViewed';
 
 const Cart: React.FC = () => {
   const navigate = useNavigate();
@@ -31,9 +34,12 @@ const Cart: React.FC = () => {
   };
 
   const subtotal = getTotal();
-  // Same rule as checkout and the server (coupons are applied at checkout).
-  const shipping = subtotal > BUSINESS.policy.freeShippingAbove ? 0 : BUSINESS.policy.shippingFee;
-  const total = subtotal + shipping;
+  // Combo savings come from the server (checkout prices them again); coupons are applied at checkout.
+  const combo = useComboCheck(items);
+  const afterCombo = Math.round((subtotal - combo.comboDiscount) * 100) / 100;
+  // Same shipping rule as checkout and the server.
+  const shipping = afterCombo > BUSINESS.policy.freeShippingAbove ? 0 : BUSINESS.policy.shippingFee;
+  const total = Math.round((afterCombo + shipping) * 100) / 100;
 
   return (
     <div className="min-h-screen bg-brand-background pt-28 pb-24 px-6 md:px-12 lg:px-24">
@@ -206,6 +212,7 @@ const Cart: React.FC = () => {
                     </motion.div>
                   ))}
                 </AnimatePresence>
+                <ComboNudges nearly={combo.nearly} />
               </div>
 
               {/* Order Summary */}
@@ -217,9 +224,18 @@ const Cart: React.FC = () => {
 
                   <div className="space-y-4 mb-8">
                     <div className="flex justify-between text-sm">
-                      <span className="text-brand-text-secondary">Subtotal ({getItemCount()} items)</span>
+                      <span className="text-brand-text-secondary">Subtotal ({getItemCount()} {getItemCount() === 1 ? 'item' : 'items'})</span>
                       <span className="font-bold">₹{subtotal.toLocaleString('en-IN')}</span>
                     </div>
+                    {combo.comboDiscount > 0 && (
+                      <div className="flex justify-between gap-4 text-sm">
+                        <span className="text-brand-text-secondary">
+                          Combo savings
+                          <span className="block text-[11px] text-brand-text-muted">{combo.combos.map((c) => c.name).join(', ')}</span>
+                        </span>
+                        <span className="font-bold text-emerald-600">-₹{combo.comboDiscount.toLocaleString('en-IN')}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between text-sm">
                       <span className="text-brand-text-secondary">Shipping</span>
                       {shipping === 0 ? (
@@ -230,7 +246,7 @@ const Cart: React.FC = () => {
                     </div>
                     {shipping > 0 && (
                       <p className="text-[10px] text-brand-accent font-bold">
-                        Add ₹{(BUSINESS.policy.freeShippingAbove + 1 - subtotal).toLocaleString('en-IN')} more for free shipping!
+                        Add ₹{Math.ceil(BUSINESS.policy.freeShippingAbove + 1 - afterCombo).toLocaleString('en-IN')} more for free shipping!
                       </p>
                     )}
                   </div>
@@ -276,6 +292,8 @@ const Cart: React.FC = () => {
             </motion.div>
           )}
         </AnimatePresence>
+
+        <RecentlyViewed />
       </div>
     </div>
   );

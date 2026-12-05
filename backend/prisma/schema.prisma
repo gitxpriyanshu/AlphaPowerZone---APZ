@@ -118,6 +118,7 @@ model Product {
   wishlistItems  WishlistItem[]
   sizeChart      SizeChart?        @relation(fields: [sizeChartId], references: [id], onDelete: SetNull)
   questions      ProductQuestion[]
+  comboItems     ComboItem[]
 
   @@index([categoryId])
   @@index([brandId])
@@ -191,8 +192,10 @@ model Order {
   id                String            @id @default(cuid())
   userId            String
   subtotal          Float
-  /// Coupon discount (rupees), already taken off the total
+  /// All discounts (combo + coupon, rupees), already taken off the total
   discount          Float             @default(0)
+  /// The combo part of `discount` (the rest is the coupon)
+  comboDiscount     Float             @default(0)
   couponCode        String?
   shipping          Float             @default(0)
   tax               Float             @default(0)
@@ -752,4 +755,29 @@ model ProductQuestion {
   @@index([productId, status, answeredAt])
   @@index([status, createdAt])
   @@index([userId, createdAt])
+}
+
+/// A set of products sold together, e.g. whey + creatine + shaker. When the cart holds every
+/// product of the combo, each of them gets `discountPercent` off (0 = just shown together).
+model Combo {
+  id              String      @id @default(cuid())
+  name            String
+  discountPercent Int         @default(0)
+  isActive        Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  items           ComboItem[]
+
+  @@index([isActive])
+}
+
+model ComboItem {
+  comboId   String
+  productId String
+  position  Int     @default(0)
+  combo     Combo   @relation(fields: [comboId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([comboId, productId])
+  @@index([productId])
 }

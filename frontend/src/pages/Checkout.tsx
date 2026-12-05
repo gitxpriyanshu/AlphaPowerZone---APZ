@@ -23,6 +23,7 @@ import Input from '@components/ui/Input';
 import toast from 'react-hot-toast';
 
 import { useRazorpay } from '@hooks/useRazorpay';
+import { useComboCheck } from '@hooks/useComboCheck';
 import { paymentService } from '@services/paymentService';
 
 const Checkout: React.FC = () => {
@@ -49,8 +50,11 @@ const Checkout: React.FC = () => {
   const cartKey = items.map((i) => `${i.product.id}:${i.variant?.id}:${i.quantity}`).join('|');
   useEffect(() => setCoupon(null), [cartKey]);
   const couponDiscount = coupon?.discount || 0;
-  const shipping = subtotal - couponDiscount > BUSINESS.policy.freeShippingAbove ? 0 : BUSINESS.policy.shippingFee;
-  const total = Math.round((subtotal - couponDiscount + shipping) * 100) / 100;
+  // Combo savings first (priced by the server), then the coupon on what is left — same as the order.
+  const combo = useComboCheck(items);
+  const afterDiscounts = Math.round((subtotal - combo.comboDiscount - couponDiscount) * 100) / 100;
+  const shipping = afterDiscounts > BUSINESS.policy.freeShippingAbove ? 0 : BUSINESS.policy.shippingFee;
+  const total = Math.round((afterDiscounts + shipping) * 100) / 100;
 
   const applyCoupon = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -566,6 +570,12 @@ const Checkout: React.FC = () => {
                     <div className="flex justify-between text-sm text-emerald-500 font-bold">
                       <span>You save on MRP (already in price)</span>
                       <span className="font-mono">{formatCurrency(totalDiscount)}</span>
+                    </div>
+                  )}
+                  {combo.comboDiscount > 0 && (
+                    <div className="flex justify-between gap-4 text-sm text-emerald-600 font-bold">
+                      <span>Combo savings ({combo.combos.map((c) => c.name).join(', ')})</span>
+                      <span className="font-mono shrink-0">-{formatCurrency(combo.comboDiscount)}</span>
                     </div>
                   )}
                   {couponDiscount > 0 && (

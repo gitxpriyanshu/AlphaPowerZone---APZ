@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ShieldCheck, Truck, RefreshCw, Wallet, Star, ChevronRight, BadgeCheck } from 'lucide-react';
 import Button from '@components/ui/Button';
 import ProductCard from '@components/product/ProductCard';
+import RecentlyViewed from '@components/product/RecentlyViewed';
 import Skeleton from '@components/ui/Skeleton';
 import { useProducts } from '@hooks/useProducts';
 import { useData } from '../context/DataContext';
@@ -209,6 +210,11 @@ const Home: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {/* Pick up where you left off (only for shoppers who have looked at products) */}
+      <div className="px-6 md:px-12 lg:px-24 bg-white">
+        <RecentlyViewed className="max-w-7xl mx-auto mt-0 pb-20" />
+      </div>
 
       {/* SECTION 3: BEST SELLERS */}
       <section className="py-24 px-6 md:px-12 lg:px-24 bg-brand-surface-alt">
