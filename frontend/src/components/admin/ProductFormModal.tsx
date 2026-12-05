@@ -16,7 +16,7 @@ import { OPTION_FIELDS, OPTION_LABELS, type OptionField } from '../../utils/vari
 interface Props {
   open: boolean;
   product: (Product & { variants?: ProductVariant[] }) | null;
-  categories: { id: string; name: string; parentId?: string | null }[];
+  categories: { id: string; name: string; parentId?: string | null; reorderDays?: number | null }[];
   brands: Brand[];
   onClose: () => void;
   onSaved: () => void;
@@ -68,6 +68,7 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
   const [hsnCode, setHsnCode] = useState('');
   const [gstRate, setGstRate] = useState('');
   const [weightGrams, setWeightGrams] = useState('');
+  const [reorderDays, setReorderDays] = useState('');
   const [returnPolicy, setReturnPolicy] = useState<'RETURNABLE' | 'EXCHANGE_ONLY' | 'NON_RETURNABLE'>('RETURNABLE');
   const [sizeChartId, setSizeChartId] = useState('');
   const [fitNote, setFitNote] = useState('');
@@ -95,6 +96,7 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
     setHsnCode(product?.hsnCode || '');
     setGstRate(product?.gstRate === null || product?.gstRate === undefined ? '' : String(product.gstRate));
     setWeightGrams(product?.weightGrams ? String(product.weightGrams) : '');
+    setReorderDays(product?.reorderDays ? String(product.reorderDays) : '');
     setReturnPolicy(((product as any)?.returnPolicy as any) || 'RETURNABLE');
     setSizeChartId((product as any)?.sizeChartId || '');
     setFitNote((product as any)?.fitNote || '');
@@ -247,6 +249,7 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
       hsnCode: hsnCode.trim() || null,
       gstRate: gstRate === '' ? null : Number(gstRate),
       weightGrams: weightGrams === '' ? null : Number(weightGrams),
+      reorderDays: reorderDays === '' ? null : Number(reorderDays),
       returnPolicy,
       sizeChartId: sizeChartId || null,
       fitNote: fitNote.trim() || null,
@@ -349,6 +352,31 @@ const ProductFormModal: React.FC<Props> = ({ open, product, categories, brands, 
                   </select>
                   <p className="text-[9px] text-brand-text-muted">Supplements and opened food items are usually "Not returnable".</p>
                 </div>
+                {(() => {
+                  const parent = categories.find((c) => c.id === selectedCategory?.parentId);
+                  const fromCategory = selectedCategory?.reorderDays ?? parent?.reorderDays ?? null;
+                  // Refill products: supplements, or any category the owner gave a "lasts about".
+                  if (!isSupplement && !fromCategory && reorderDays === '') return null;
+                  return (
+                    <div className="space-y-1">
+                      <label className={label} htmlFor="pf-reorder-days">One unit lasts about (days)</label>
+                      <input
+                        id="pf-reorder-days"
+                        className={input}
+                        type="number"
+                        min={1}
+                        max={365}
+                        value={reorderDays}
+                        onChange={(e) => setReorderDays(e.target.value)}
+                        placeholder={fromCategory ? `Category: ${fromCategory} days` : 'e.g. 30 for a 1 kg tub'}
+                      />
+                      <p className="text-[9px] text-brand-text-muted">
+                        Customers get a one-tap "running low?" reorder email a few days before. Blank = the category's setting
+                        {fromCategory ? ` (${fromCategory} days)` : ' (not set)'}.
+                      </p>
+                    </div>
+                  );
+                })()}
                 {!isSupplement && (
                   <>
                     <div className="space-y-1">

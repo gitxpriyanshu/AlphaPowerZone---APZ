@@ -93,31 +93,42 @@ export const replaceCart = async (userId: string, items: { variantId: string; qt
 export const preferencesSchema = z.object({
   body: z.object({
     emailCartReminders: z.boolean().optional(),
+    emailReorderReminders: z.boolean().optional(),
     whatsappOffers: z.boolean().optional(),
   }),
 });
 
 export const getPreferences = async (userId: string) => {
-  const u = await prisma.user.findUnique({ where: { id: userId }, select: { emailCartReminders: true, whatsappOffers: true, mobile: true } });
+  const u = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { emailCartReminders: true, emailReorderReminders: true, whatsappOffers: true, mobile: true },
+  });
   if (!u) throw new ApiError(404, 'User not found');
-  return { emailCartReminders: u.emailCartReminders, whatsappOffers: u.whatsappOffers, hasMobile: !!u.mobile };
+  return { emailCartReminders: u.emailCartReminders, emailReorderReminders: u.emailReorderReminders, whatsappOffers: u.whatsappOffers, hasMobile: !!u.mobile };
 };
 
-export const updatePreferences = async (userId: string, data: { emailCartReminders?: boolean; whatsappOffers?: boolean }) => {
+export const updatePreferences = async (
+  userId: string,
+  data: { emailCartReminders?: boolean; emailReorderReminders?: boolean; whatsappOffers?: boolean }
+) => {
   await prisma.user.update({ where: { id: userId }, data });
   return getPreferences(userId);
 };
 
 /* ------------------------- one-click unsubscribe ------------------------- */
 
-export const unsubscribeToken = (userId: string) =>
-  crypto.createHmac('sha256', env.JWT_SECRET).update(`cart-reminder-unsub|${userId}`).digest('hex').slice(0, 32);
+/** Which reminder emails a link switches off. */
+export type ReminderKind = 'cart' | 'reorder';
 
-/** Turn off cart reminder emails from the link in the email (no login needed; the link is signed). */
-export const unsubscribe = async (userId: string, token: string) => {
+export const unsubscribeToken = (userId: string, kind: ReminderKind = 'cart') =>
+  crypto.createHmac('sha256', env.JWT_SECRET).update(`${kind}-reminder-unsub|${userId}`).digest('hex').slice(0, 32);
+
+/** Turn off cart (or reorder) reminder emails from the link in the email (no login; the link is signed). */
+export const unsubscribe = async (userId: string, token: string, kind: ReminderKind = 'cart') => {
   const a = Buffer.from(String(token || ''));
-  const b = Buffer.from(unsubscribeToken(String(userId || '')));
+  const b = Buffer.from(unsubscribeToken(String(userId || ''), kind));
   if (!userId || a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new ApiError(404, 'This link is not valid');
-  const { count } = await prisma.user.updateMany({ where: { id: userId }, data: { emailCartReminders: false } });
+  const data = kind === 'reorder' ? { emailReorderReminders: false } : { emailCartReminders: false };
+  const { count } = await prisma.user.updateMany({ where: { id: userId }, data });
   if (!count) throw new ApiError(404, 'This link is not valid');
 };

@@ -5,6 +5,7 @@ import prisma from './src/config/database.js';
 import { initMonitoring, flushMonitoring, reportError } from './src/config/monitoring.js';
 import { getRedis, closeRedis } from './src/config/redis.js';
 import { startCartReminderJob, stopCartReminderJob } from './src/services/cartReminder.service.js';
+import { startReorderJob, stopReorderJob } from './src/services/reorder.service.js';
 import { startExpiryJob, stopExpiryJob } from './src/services/expiry.service.js';
 import { startStockAlertJob, stopStockAlertJob } from './src/services/stockAlert.service.js';
 import { ensureSearchText } from './src/services/searchIndex.service.js';
@@ -33,6 +34,7 @@ const startServer = async () => {
       server = app.listen(PORT, () => {
         console.log(`🚀 Server running in ${env.NODE_ENV} mode on port ${PORT}`);
         startCartReminderJob();
+        startReorderJob();
         startExpiryJob();
         startStockAlertJob();
         // Fill in search text for products that don't have it yet (first deploy, seed scripts).
@@ -71,6 +73,7 @@ const shutdown = async (signal: string, code = 0) => {
   shuttingDown = true;
   console.log(`${signal} received: shutting down gracefully...`);
   stopCartReminderJob();
+  stopReorderJob();
   stopExpiryJob();
   stopStockAlertJob();
 

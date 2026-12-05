@@ -8,6 +8,9 @@ const router = Router();
 
 // User routes
 router.get('/my-orders', verifyJWT, userRateLimiter, orderController.getMyOrders);
+// "Buy again" list, and the one-tap reorder link from a reminder (signed, no login needed)
+router.get('/buy-again', verifyJWT, userRateLimiter, orderController.getBuyAgain);
+router.get('/reorder', publicRateLimiter, orderController.getReorderItems);
 // Per-IP login limiter: order number + email guesses are throttled like passwords.
 router.post('/track-guest', loginRateLimiter, orderController.trackGuestOrder);
 // COD confirmation link from WhatsApp/email (signed token, no login needed)

@@ -15,6 +15,7 @@ import { expiryReport } from '../services/expiry.service.js';
 import { importCatalog, exportCatalogCsv, templateCsv } from '../services/catalogImport.service.js';
 import { sizeChartService } from '../services/sizeChart.service.js';
 import { refreshSearchText } from '../services/searchIndex.service.js';
+import { rescheduleFor } from '../services/reorder.service.js';
 
 /** Update the search text after a catalog change; a failure is logged and never fails the save. */
 const reindex = (where: Prisma.ProductWhereInput) =>
@@ -113,6 +114,7 @@ export const createProduct = asyncHandler(async (req: Request, res: Response) =>
         ...(input.returnPolicy && { returnPolicy: input.returnPolicy }),
         sizeChartId: input.sizeChartId ?? null,
         fitNote: input.fitNote ?? null,
+        reorderDays: input.reorderDays ?? null,
         images: input.images,
         tags: input.tags ?? [],
         isActive: input.isActive ?? true,
@@ -165,6 +167,7 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
           sizeChart: input.sizeChartId ? { connect: { id: input.sizeChartId } } : { disconnect: true },
         }),
         ...(has('fitNote') && { fitNote: input.fitNote ?? null }),
+        ...(has('reorderDays') && { reorderDays: input.reorderDays ?? null }),
         ...(req.body.images !== undefined && { images: input.images }),
         ...(input.tags !== undefined && { tags: input.tags }),
         ...(input.isActive !== undefined && { isActive: input.isActive }),
@@ -176,6 +179,7 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
   });
 
   await reindex({ id });
+  if (has('reorderDays') && (input.reorderDays ?? null) !== existing.reorderDays) await rescheduleFor({ id });
   return res.status(200).json(new ApiResponse(200, product, 'Product updated successfully'));
 });
 
@@ -296,6 +300,14 @@ export const updateCategory = asyncHandler(async (req: Request, res: Response) =
 
   const finalName = (existing.slug === 'uncategorized') ? 'Uncategorized' : name;
   const parentId = req.body.parentId === undefined ? undefined : await checkParent(req.body.parentId, id);
+  // How long one unit lasts, for reorder reminders ('' / null = not a refill category).
+  let reorderDays: number | null | undefined;
+  if (req.body.reorderDays !== undefined) {
+    reorderDays = req.body.reorderDays === null || req.body.reorderDays === '' ? null : Number(req.body.reorderDays);
+    if (reorderDays !== null && (!Number.isInteger(reorderDays) || reorderDays < 1 || reorderDays > 365)) {
+      throw new ApiError(400, 'Days must be a whole number from 1 to 365');
+    }
+  }
 
   const category = await prisma.category.update({
     where: { id },
@@ -304,10 +316,14 @@ export const updateCategory = asyncHandler(async (req: Request, res: Response) =
       ...(description !== undefined && { description }),
       ...(image !== undefined && { image }),
       ...(parentId !== undefined && { parentId }),
+      ...(reorderDays !== undefined && { reorderDays }),
     }
   });
   if (category.name !== existing.name || category.parentId !== existing.parentId) {
     await reindex({ OR: [{ categoryId: id }, { category: { parentId: id } }] });
+  }
+  if (category.reorderDays !== existing.reorderDays || category.parentId !== existing.parentId) {
+    await rescheduleFor({ OR: [{ categoryId: id }, { category: { parentId: id } }] });
   }
 
   return res.status(200).json(

@@ -13,6 +13,7 @@ import { applyCombos, activeCombosFor } from './combo.service.js';
 import { notifyOrder } from './notification.service.js';
 import { markCartRecovered } from './cartReminder.service.js';
 import { markStockAlertsOrdered } from './stockAlert.service.js';
+import { markReorderConverted } from './reorder.service.js';
 
 /** Shipping rules (TODO: make these editable from the owner dashboard). */
 export const FREE_SHIPPING_THRESHOLD = 999;
@@ -269,6 +270,7 @@ export const finalizePaidOrder = async (orderId: string, razorpayPaymentId: stri
     // Online orders count as recovered carts only once paid.
     void markCartRecovered(result.order.userId, orderId);
     void markStockAlertsOrdered(orderId);
+    void markReorderConverted(result.order.userId, orderId);
   }
   return result;
 };

@@ -5,6 +5,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
 import { cartRecoveryStats } from '../services/cartReminder.service.js';
+import { reorderStats } from '../services/reorder.service.js';
 import { gstReport, gstCsv } from '../services/gstReport.service.js';
 
 const router = Router();
@@ -24,6 +25,15 @@ router.get(
   asyncHandler(async (req, res) => {
     const days = Math.min(365, Math.max(1, Number(req.query.days) || 30));
     res.json(new ApiResponse(200, await cartRecoveryStats(days), 'ok'));
+  })
+);
+// "Running low? Reorder" reminders sent and the orders that followed (?days=30)
+router.get(
+  '/reorder-reminders',
+  requirePermission('reports'),
+  asyncHandler(async (req, res) => {
+    const days = Math.min(365, Math.max(1, Number(req.query.days) || 30));
+    res.json(new ApiResponse(200, await reorderStats(days), 'ok'));
   })
 );
 

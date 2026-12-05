@@ -435,6 +435,19 @@ const ProductDetail: React.FC = () => {
 
           <DeliveryCheck weightGrams={(product as any).weightGrams} />
 
+          {/* Refills: how long one lasts, and that we'll remind them */}
+          {(() => {
+            const days = product.reorderDays ?? product.category?.reorderDays;
+            return days ? (
+              <p className="flex items-start gap-2 text-sm text-brand-text-secondary">
+                <RefreshCw className="text-brand-accent shrink-0 mt-0.5" size={16} aria-hidden />
+                <span>
+                  One usually lasts about <b className="text-brand-text-primary">{days} days</b>. We'll email you a one-tap reorder link before it runs out.
+                </span>
+              </p>
+            ) : null;
+          })()}
+
           {/* Highlights */}
           <div className="bg-brand-surface-alt p-6 rounded-brand-xl space-y-4">
             <div className="flex items-center gap-3 text-sm font-bold">

@@ -6,7 +6,7 @@ import { motion } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
 import { 
   Package, Truck, CheckCircle2, Box, 
-  MapPin, Clock, ArrowLeft, RefreshCw 
+  MapPin, Clock, ArrowLeft, RefreshCw, RotateCcw 
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import axiosInstance from '@config/axiosInstance';
@@ -14,6 +14,9 @@ import { cn } from '@utils/cn';
 import { formatDeliveryEstimate } from '@utils/format';
 import { openInvoice } from '@utils/invoice';
 import ReturnsSection from '@components/order/ReturnsSection';
+import { useBuyAgain } from '@components/profile/BuyAgain';
+import { useCartStore } from '@store/cartStore';
+import toast from 'react-hot-toast';
 import Button from '@components/ui/Button';
 import Skeleton from '@components/ui/Skeleton';
 import { useRazorpay } from '@hooks/useRazorpay';
@@ -24,6 +27,8 @@ const OrderTracking: React.FC = () => {
   const [searchParams] = useSearchParams();
   const email = searchParams.get('email');
   const { isAuthenticated } = useAuthStore();
+  const addToCart = useCartStore((s) => s.addItem);
+  const { data: buyAgainRows } = useBuyAgain(isAuthenticated);
   const { payExistingRazorpay, isLoading: isPaymentLoading } = useRazorpay();
 
   const { data: order, isLoading } = useQuery({
@@ -192,6 +197,27 @@ const OrderTracking: React.FC = () => {
                   </div>
                 ))}
               </div>
+              {isAuthenticated && !email && order.status === 'DELIVERED' && (
+                <button
+                  onClick={() => {
+                    // Same options as this order, at today's prices; anything no longer sold is skipped.
+                    let added = 0;
+                    for (const item of order.items) {
+                      const row = buyAgainRows?.find((r) => r.variantId && r.variantId === item.variantId);
+                      const variant = row?.product.variants?.find((v) => v.id === row.variantId);
+                      if (row && variant && variant.stock > 0) {
+                        addToCart(row.product, Math.min(item.qty, variant.stock), variant);
+                        added++;
+                      }
+                    }
+                    if (added) toast.success(`${added} ${added === 1 ? 'item' : 'items'} added to your cart`);
+                    else toast.error('These items are not available right now');
+                  }}
+                  className="mt-6 w-full inline-flex items-center justify-center gap-2 rounded-brand-xl border border-brand-text-primary py-3 text-[11px] font-black uppercase tracking-widest hover:bg-brand-text-primary hover:text-white transition-colors"
+                >
+                  <RotateCcw size={14} aria-hidden /> Buy this again
+                </button>
+              )}
               
               <div className="mt-8 pt-8 border-t border-brand-border space-y-3">
                 <div className="flex justify-between items-center text-lg mt-6 pt-6 border-t border-brand-border">

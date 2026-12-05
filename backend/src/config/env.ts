@@ -78,6 +78,8 @@ const envSchema = z.object({
   WA_TPL_CART_REMINDER: z.string().optional(),
   /** Utility template for "back in stock" messages (sent only to customers who asked and gave their number). */
   WA_TPL_BACK_IN_STOCK: z.string().optional(),
+  /** Marketing template for "running low? reorder" messages: {{1}} first name, {{2}} product, {{3}} reorder link. */
+  WA_TPL_REORDER: z.string().optional(),
   WA_TPL_LANGUAGE: z.string().default('en'),
 
   /** Days after delivery during which customers can ask for a return/exchange. */
@@ -99,6 +101,13 @@ const envSchema = z.object({
   CART_REMINDER_CHECK_MINUTES: z.coerce.number().int().min(1).max(120).default(10),
   /** Optional coupon code mentioned in the second reminder (create it in the dashboard first). */
   CART_REMINDER_COUPON: z.string().max(30).optional(),
+
+  /** "Running low? Reorder" reminders for refill products (supplements). Set to "false" to stop them. */
+  REORDER_REMINDERS_ENABLED: z.enum(['true', 'false']).default('true'),
+  /** Remind this many days before a product is expected to run out. */
+  REORDER_LEAD_DAYS: z.coerce.number().int().min(0).max(30).default(5),
+  /** How often the reorder job runs. */
+  REORDER_CHECK_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(60),
 
   /**
    * Supplement expiry. Stock closer than EXPIRY_MIN_SHELF_DAYS to its best-before date is hidden

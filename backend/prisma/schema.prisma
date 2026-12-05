@@ -12,40 +12,43 @@ datasource db {
 }
 
 model User {
-  id                 String            @id @default(cuid())
-  name               String
-  email              String            @unique
+  id                    String            @id @default(cuid())
+  name                  String
+  email                 String            @unique
   /// Null for accounts created with mobile OTP (no password)
-  password           String?
-  phone              String?
+  password              String?
+  phone                 String?
   /// Mobile number verified by OTP, as 10 digits (e.g. 9876543210). Used for OTP login.
-  mobile             String?           @unique
-  mobileVerifiedAt   DateTime?
-  avatar             String?
-  isVerified         Boolean           @default(false)
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
+  mobile                String?           @unique
+  mobileVerifiedAt      DateTime?
+  avatar                String?
+  isVerified            Boolean           @default(false)
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
   /// Last time the saved cart changed (used to time cart reminders)
-  cartUpdatedAt      DateTime?
+  cartUpdatedAt         DateTime?
   /// "Email me if I leave items in my cart" (on by default, one-click unsubscribe in every email)
-  emailCartReminders Boolean           @default(true)
+  emailCartReminders    Boolean           @default(true)
   /// WhatsApp offers and cart reminders: only after the customer turns it on (marketing consent)
-  whatsappOffers     Boolean           @default(false)
+  whatsappOffers        Boolean           @default(false)
+  /// "Running low? Reorder" emails for supplements
+  emailReorderReminders Boolean           @default(true)
   /// Set when the password changes; login sessions issued before this stop working
-  passwordChangedAt  DateTime?
+  passwordChangedAt     DateTime?
   /// SHA-256 of the emailed "reset your password" token (the token itself is never stored)
-  resetTokenHash     String?           @unique
-  resetTokenExpires  DateTime?
-  addresses          Address[]
-  cart               CartItem[]
-  cartReminders      CartReminder[]
-  fitnessPlans       FitnessPlan[]
-  fitnessProfile     FitnessProfile?
-  orders             Order[]
-  reviews            Review[]
-  stockAlerts        StockAlert[]
-  wishlist           WishlistItem[]
-  questions          ProductQuestion[]
+  resetTokenHash        String?           @unique
+  resetTokenExpires     DateTime?
+  addresses             Address[]
+  cart                  CartItem[]
+  cartReminders         CartReminder[]
+  reorderReminders      ReorderReminder[]
+  fitnessPlans          FitnessPlan[]
+  fitnessProfile        FitnessProfile?
+  orders                Order[]
+  reviews               Review[]
+  stockAlerts           StockAlert[]
+  wishlist              WishlistItem[]
+  questions             ProductQuestion[]
 }
 
 model Address {
@@ -119,6 +122,8 @@ model Product {
   sizeChart      SizeChart?        @relation(fields: [sizeChartId], references: [id], onDelete: SetNull)
   questions      ProductQuestion[]
   comboItems     ComboItem[]
+  /// How long one unit lasts (days) for reorder reminders; null = use the category's
+  reorderDays    Int?
 
   @@index([categoryId])
   @@index([brandId])
@@ -180,6 +185,8 @@ model Category {
   slug        String      @unique
   description String?
   image       String?
+  /// How long one unit usually lasts (days), for "running low?" reminders; products can override
+  reorderDays Int?
   parentId    String?
   createdAt   DateTime    @default(now())
   parent      Category?   @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
@@ -189,87 +196,95 @@ model Category {
 }
 
 model Order {
-  id                String            @id @default(cuid())
-  userId            String
-  subtotal          Float
+  id                 String            @id @default(cuid())
+  userId             String
+  subtotal           Float
   /// All discounts (combo + coupon, rupees), already taken off the total
-  discount          Float             @default(0)
+  discount           Float             @default(0)
   /// The combo part of `discount` (the rest is the coupon)
-  comboDiscount     Float             @default(0)
-  couponCode        String?
-  shipping          Float             @default(0)
-  tax               Float             @default(0)
-  total             Float
-  status            OrderStatus       @default(PENDING)
-  paymentMethod     String
-  paymentStatus     PaymentStatus     @default(PENDING)
-  razorpayOrderId   String?
-  razorpayPaymentId String?
-  addressId         String
-  notes             String?
+  comboDiscount      Float             @default(0)
+  couponCode         String?
+  shipping           Float             @default(0)
+  tax                Float             @default(0)
+  total              Float
+  status             OrderStatus       @default(PENDING)
+  paymentMethod      String
+  paymentStatus      PaymentStatus     @default(PENDING)
+  razorpayOrderId    String?
+  razorpayPaymentId  String?
+  addressId          String
+  notes              String?
   /// Set once when the order is confirmed (COD placed or online payment received), e.g. APZ/2026-27/000123
-  invoiceNumber     String?           @unique
-  invoiceDate       DateTime?
+  invoiceNumber      String?           @unique
+  invoiceDate        DateTime?
   /// Courier (Shiprocket) shipment details
-  courierName       String?
-  awbCode           String?           @unique
-  trackingUrl       String?
-  labelUrl          String?
-  srOrderId         String?
-  srShipmentId      String?
+  courierName        String?
+  awbCode            String?           @unique
+  trackingUrl        String?
+  labelUrl           String?
+  srOrderId          String?
+  srShipmentId       String?
   /// Latest status text reported by the courier, e.g. "IN TRANSIT"
-  courierStatus     String?
-  pickupScheduledAt DateTime?
-  shippedAt         DateTime?
-  deliveredAt       DateTime?
+  courierStatus      String?
+  pickupScheduledAt  DateTime?
+  shippedAt          DateTime?
+  deliveredAt        DateTime?
+  /// When the reorder job worked out its items' reorder dates (null = not yet)
+  reorderScheduledAt DateTime?
   /// Customer agreed at checkout to get order updates on WhatsApp
-  notifyWhatsapp    Boolean           @default(false)
+  notifyWhatsapp     Boolean           @default(false)
   /// Set when the customer confirms a Cash on Delivery order from the link we send
-  codConfirmedAt    DateTime?
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
-  address           Address           @relation(fields: [addressId], references: [id])
-  user              User              @relation(fields: [userId], references: [id])
-  items             OrderItem[]
-  notifications     NotificationLog[]
-  shipmentEvents    ShipmentEvent[]
-  returns           ReturnRequest[]   @relation("OrderReturns")
-  exchangeFor       ReturnRequest?    @relation("ExchangeOrder")
-  refunds           Refund[]
-  couponRedemption  CouponRedemption?
+  codConfirmedAt     DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  address            Address           @relation(fields: [addressId], references: [id])
+  user               User              @relation(fields: [userId], references: [id])
+  items              OrderItem[]
+  notifications      NotificationLog[]
+  shipmentEvents     ShipmentEvent[]
+  returns            ReturnRequest[]   @relation("OrderReturns")
+  exchangeFor        ReturnRequest?    @relation("ExchangeOrder")
+  refunds            Refund[]
+  couponRedemption   CouponRedemption?
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([paymentStatus, createdAt])
+  @@index([reorderScheduledAt, deliveredAt])
   @@index([createdAt])
   @@index([invoiceDate])
 }
 
 model OrderItem {
-  id             String          @id @default(cuid())
-  orderId        String
-  productId      String
+  id               String          @id @default(cuid())
+  orderId          String
+  productId        String
   /// Null for orders placed before variants existed
-  variantId      String?
+  variantId        String?
   /// Snapshot of the chosen options at purchase time, e.g. "Size 9 / Black"
-  variantLabel   String?
-  sku            String?
+  variantLabel     String?
+  sku              String?
   /// Tax snapshot at purchase time
-  hsnCode        String?
-  gstRate        Float?
-  qty            Int
-  price          Float
+  hsnCode          String?
+  gstRate          Float?
+  qty              Int
+  price            Float
   /// Share of the order coupon discount on this line (rupees, whole line)
-  discount       Float           @default(0)
-  wholesalePrice Float           @default(0)
-  order          Order           @relation(fields: [orderId], references: [id])
-  product        Product         @relation(fields: [productId], references: [id])
-  variant        ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
-  returnItems    ReturnItem[]
+  discount         Float           @default(0)
+  wholesalePrice   Float           @default(0)
+  /// When this is likely running low (from the product's reorder days); null = not a refill item
+  reorderDueAt     DateTime?
+  /// Reminder sent, or skipped (bought again, switched off, no longer sold)
+  reorderHandledAt DateTime?
+  order            Order           @relation(fields: [orderId], references: [id])
+  product          Product         @relation(fields: [productId], references: [id])
+  variant          ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  returnItems      ReturnItem[]
 
   @@index([orderId])
   @@index([productId])
   @@index([variantId])
+  @@index([reorderHandledAt, reorderDueAt])
 }
 
 /// A logged-in customer's cart, saved on the server so it follows them across devices
@@ -780,4 +795,21 @@ model ComboItem {
 
   @@id([comboId, productId])
   @@index([productId])
+}
+
+/// "Running low? Reorder" message sent to a customer (one per customer per send, for all due items).
+model ReorderReminder {
+  id          String    @id @default(cuid())
+  userId      String
+  channels    String[]
+  productIds  String[]
+  itemCount   Int
+  sentAt      DateTime  @default(now())
+  /// The order that followed (within 14 days, with one of these products)
+  orderId     String?
+  reorderedAt DateTime?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, sentAt])
+  @@index([sentAt])
 }
